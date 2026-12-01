@@ -35,7 +35,7 @@ pr-batch는 쿠버네티스 클러스터 안의 내부 Service로만 열려 있�
 | Base URL (같은 네임스페이스) | `http://pr-batch:8000` |
 | Base URL (다른 네임스페이스) | `http://pr-batch.<namespace>.svc.cluster.local:8000` |
 | 환경 | dev · stg · prd. 네임스페이스와 key는 환경마다 다르므로 배치팀에 확인한다 |
-| Swagger·OpenAPI | 모든 환경에서 꺼져 있다(`/docs`, `/openapi.json` 없음). 명세는 [openapi.json](openapi.json)을 쓴다 |
+| Swagger·OpenAPI | 모든 환경에서 꺼져 있다(`/docs`, `/openapi` 없음). 명세는 [openapi.json](openapi.json)을 쓴다 |
 
 - 모든 공개 API는 `/api/v1` 아래에 있다.
 - `/healthz`(프로세스 생존), `/readyz`(DB·저장소 준비)는 `/api/v1` 밖에 있고 인증 없이 부른다.

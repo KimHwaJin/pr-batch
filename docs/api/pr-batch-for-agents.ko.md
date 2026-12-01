@@ -29,7 +29,7 @@ Batch  1──* SkippedWindow (실행하지 않고 건너뛴 예약 구간)
 | 실행 위치 | 쿠버네티스 내부 Service `pr-batch`, 포트 8000. Ingress가 없으므로 클러스터 안에서 호출한다 |
 | Base URL | 같은 네임스페이스 `http://pr-batch:8000`, 다른 네임스페이스 `http://pr-batch.<namespace>.svc.cluster.local:8000`. 네임스페이스와 key는 환경(dev/stg/prd)마다 다르므로 배치팀에 확인한다 |
 | API 접두사 | `/api/v1` (공개 엔드포인트 24개 모두) |
-| Swagger / OpenAPI | 모든 환경에서 꺼져 있다. 이 폴더의 `openapi.json`을 쓰고, 서버에서 `/openapi.json`을 받으려 하지 않는다 |
+| Swagger / OpenAPI | 모든 환경에서 꺼져 있다. 이 폴더의 `openapi.json`을 쓰고, 서버에서 `/openapi`을 받으려 하지 않는다 |
 | Content type | `application/json`. 스크립트 업로드만 `multipart/form-data` |
 | 시각 | 응답은 UTC ISO 8601. 보낼 때는 시간대가 있는 datetime을 쓴다. 일정 시간대는 항상 `Asia/Seoul` |
 | ID | UUID 문자열 |
