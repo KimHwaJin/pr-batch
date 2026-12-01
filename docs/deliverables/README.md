@@ -7,6 +7,7 @@
 | 4 | 논리 ERD | `pr-batch_논리ERD_v1.1.drawio` (원본), `.png`, `.pdf`, `.md`, `.pptx` |
 | 5 | 물리 ERD | `pr-batch_물리ERD_v1.1.drawio` (원본), `.png`, `.pdf`, `.md`, `.pptx` |
 | 6 | Table 정의서 | `pr-batch_Table정의서_v1.1.xlsx` (원본), `.pdf`, `.md`, `.pptx` |
+| 7 | 사용자 매뉴얼 | `user-manual/` (`pr-batch_사용자매뉴얼_초안_v0.1.pptx`, `.pdf`, 그림 3종 `.drawio`/`.png`) |
 | 8 | 운영자 매뉴얼 | `operator-manual/` |
 
 - 모든 형식에 컬럼을 빠짐없이 적었다. 논리 ERD도 생성·수정·삭제 정보 같은 공통 속성을 묶지 않고 엔터티마다 적는다.
