@@ -53,5 +53,5 @@ key 발급·`AUTH_CLIENTS` 설정·감사 로그는 [호출 서비스 인증 가
 
 ## openapi.json
 
-[openapi.json](openapi.json)은 코드에서 생성한 정본이다. 배포된 서비스는 Swagger와 `/openapi.json`을 열지 않으므로
+[openapi.json](openapi.json)은 코드에서 생성한 정본이다. 배포된 서비스는 Swagger와 `/openapi`을 열지 않으므로
 요청·응답 스키마는 이 파일로 확인한다. 라우터나 스키마가 바뀌면 이 파일도 함께 갱신된다.

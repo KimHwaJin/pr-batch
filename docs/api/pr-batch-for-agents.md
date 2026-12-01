@@ -29,7 +29,7 @@ Every resource is owned by **(tenant, user)**. tenant comes from the API key; us
 | Where it runs | Kubernetes, internal Service `pr-batch` port 8000. No Ingress: call it from inside the cluster |
 | Base URL | same namespace `http://pr-batch:8000`; other namespace `http://pr-batch.<namespace>.svc.cluster.local:8000`. Namespace and key differ per environment (dev/stg/prd): ask the batch team |
 | API prefix | `/api/v1` (all 24 public endpoints) |
-| Swagger / OpenAPI | Off in every environment. Use `openapi.json` from this folder; do not fetch `/openapi.json` from the server |
+| Swagger / OpenAPI | Off in every environment. Use `openapi.json` from this folder; do not fetch `/openapi` from the server |
 | Content type | `application/json`, except script uploads (`multipart/form-data`) |
 | Times | Responses are UTC ISO 8601. Send timezone-aware datetimes. Schedule timezone is always `Asia/Seoul` |
 | IDs | UUID strings |
