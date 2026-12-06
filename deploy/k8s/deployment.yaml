@@ -14,6 +14,8 @@ spec:
     type: RollingUpdate
     rollingUpdate:
       maxUnavailable: 0
+      # One extra pod during a rollout: the DB role's CONNECTION LIMIT
+      # (24, deploy/k8s/README.md) counts it.
       maxSurge: 1
   selector:
     matchLabels:
@@ -74,12 +76,15 @@ spec:
               path: /readyz
               port: http
             periodSeconds: 5
+            timeoutSeconds: 3
             failureThreshold: 60  # migrations may hold the advisory lock
           readinessProbe:
             httpGet:
               path: /readyz
               port: http
             periodSeconds: 10
+            # /readyz gives up on the database after 2s (own connection).
+            timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
             # Fails when the background loops stall, so the pod restarts.
@@ -87,6 +92,8 @@ spec:
               path: /healthz
               port: http
             periodSeconds: 20
+            # /healthz runs on the event loop, not the request threads.
+            timeoutSeconds: 3
             failureThreshold: 3
           volumeMounts:
             - name: shared

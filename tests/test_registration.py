@@ -829,3 +829,33 @@ def test_writes_stay_with_the_named_user(client):
             **extra,
         )
         assert response.status_code == 400, (method, path)
+
+
+def version_dirs(settings):
+    return sorted(settings.storage_root.glob("batch/inputs/**/versions/*"))
+
+
+def test_upload_files_are_kept_only_for_committed_versions(
+    client, settings, monkeypatch
+):
+    notebook = upload_script(client).json()
+    assert len(version_dirs(settings)) == 1
+    # A replay and an identical version write files, then drop them.
+    assert upload_script(client).status_code == 201
+    same = add_version(client, notebook, "same", notebook_bytes())
+    assert same.status_code == 200
+    assert len(version_dirs(settings)) == 1
+    # A transaction that fails leaves no files behind.
+    from app.services import script_service
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("insert failed")
+
+    monkeypatch.setattr(script_service, "version_view", broken)
+    with pytest.raises(RuntimeError):
+        add_version(client, notebook, "fails", notebook_bytes("x = 2"))
+    assert len(version_dirs(settings)) == 1
+    monkeypatch.undo()
+    added = add_version(client, notebook, "new", notebook_bytes("x = 2"))
+    assert added.status_code == 201
+    assert len(version_dirs(settings)) == 2

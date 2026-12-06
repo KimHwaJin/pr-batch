@@ -70,7 +70,7 @@ pr-batch는 실행 상태를 폴링으로 확인하고 이벤트를 쓰지 않�
 | Redis | 에이전트 `config.dev.yml`, executor `config.dev.yml` | 같은 호스트와 같은 DB 번호. executor 기본은 DB 3 |
 | 관리자 | 에이전트 `ADMIN_EMPLOYEE_IDS` | 관리자의 **첫 로그인 전에** 채움. 첫 로그인 때만 권한이 부여됨 |
 | 환경 이름 | Deployment의 `APP_ENV`, 이미지 빌드 인자 | executor·에이전트 매니페스트 기본이 `prd`이므로 `dev`로 변경. executor 이미지와 값이 같아야 함 |
-| DB | PostgreSQL | pr-batch 역할 `CONNECTION LIMIT 12`와 DB `batch`. 세 서비스 DB와 PV 초기화 |
+| DB | PostgreSQL | pr-batch 역할 `CONNECTION LIMIT 24`와 DB `batch`. 세 서비스 DB와 PV 초기화 |
 | Runtime target | 배포 후 ops key로 `POST /api/v1/runtime-targets` | BATCH·INTERACTIVE pool 등록. `RUNTIME_CREDENTIAL_KEY`는 고정 |
 
 ### 시험 데이터

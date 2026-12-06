@@ -163,7 +163,7 @@ Executor 호출에는 pr-batch의 `EXECUTOR_API_KEY`와 **Run을 만들 때 고�
 | **정각 몰림** (예: 매일 09:00) | 스케줄러는 루프 한 바퀴에 배치 1개씩 처리. dispatcher는 인스턴스당 `TASK_CONCURRENCY`(2)개씩 Executor 호출. 실제 처리량 상한은 **Executor BATCH 슬롯 수** | `TASK_CONCURRENCY`, Executor 쪽 슬롯 | `scheduled_for` 대비 `submitted_at` 지연, QUEUED 적체 |
 | **상태 조회 폴링** | 등록 배치 수가 아니라 **실행 중 Run 수**에 비례. Run당 5초에서 시작해 두 배씩 최대 60초 간격 | `SYNC_INITIAL_SECONDS`, `SYNC_MAX_SECONDS` | Executor 조회 증가. 종료 감지 지연 최대 약 60초 |
 | **Executor 동시 요청** | 인스턴스 수 × `TASK_CONCURRENCY`로 상한이 묶임. 늘려도 Executor 슬롯 이상으로 빨라지지 않음(부하 측정 결과) | `TASK_CONCURRENCY` | Task `run_at` 대비 처리 지연 |
-| **DB 커넥션** | 인스턴스당 풀 `DB_POOL_SIZE`(2) + `DB_MAX_OVERFLOW`(4) = 최대 6. 원격 호출 중에는 커넥션을 잡지 않음. 풀이 차면 10초 기다리다 실패 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, DB 역할의 `CONNECTION LIMIT` | `Database error` 로그, API 503 |
+| **DB 커넥션** | 인스턴스당 풀 `DB_POOL_SIZE`(2) + `DB_MAX_OVERFLOW`(4) = 최대 6, `/readyz` 전용 1. 원격 호출 중에는 커넥션을 잡지 않음. 풀이 차면 10초 기다리다 실패. 문장 30초·잠금 대기 10초·트랜잭션 유휴 60초를 넘으면 DB가 끊음 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_STATEMENT_TIMEOUT_SECONDS`, `DB_LOCK_TIMEOUT_SECONDS`, `DB_IDLE_IN_TRANSACTION_SECONDS`, DB 역할의 `CONNECTION LIMIT`(권장 24) | `Database error` 로그, API 503 |
 | **유휴 폴링** | 할 일이 없어도 루프(스케줄러 1 + dispatcher N + retention 1)가 최대 1초마다 "다음 할 일" 조회 | `IDLE_MAX_SECONDS` | 유휴 시에도 인스턴스당 초당 몇 건의 가벼운 쿼리 |
 | **동시 실행 수 계산** | 예약·수동 접수마다 그 배치의 QUEUED/RUNNING/WAITING 수를 셈. `ix_runs_batch_status` 인덱스 사용 | — | 한 배치에 Run이 매우 많을 때 접수 지연 |
 | **영구 보존 테이블** | `batch_runs`, `run_step_bindings`(Run당 코드 셀 수만큼, 최대 100행), `skipped_windows`는 지우지 않음 | 보존 정책 없음 | 목록 조회 점진적 저하, 디스크 증가 |

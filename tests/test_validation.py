@@ -496,3 +496,46 @@ def test_healthz_fails_when_a_background_loop_stalls(settings):
         thread.join()
     runtime.heartbeats["tasks-0"] = time.monotonic()
     assert not runtime.healthy()  # a dead loop thread is unhealthy too
+
+
+class FakeDriverError(Exception):
+    def __init__(self, sqlstate: str | None) -> None:
+        super().__init__(sqlstate)
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "outage"),
+    [
+        (None, True),  # connection refused, no server answer
+        ("08006", True),  # connection failure
+        ("57P01", True),  # admin shutdown
+        ("57014", False),  # statement_timeout
+        ("55P03", False),  # lock_timeout
+    ],
+)
+def test_operational_errors_split_into_outage_and_statement(sqlstate, outage):
+    from sqlalchemy.exc import DataError, OperationalError
+
+    from app.core.exceptions import database_unavailable
+
+    error = OperationalError("SELECT 1", None, FakeDriverError(sqlstate))
+    assert database_unavailable(error) is outage
+    data = DataError("SELECT 1", None, FakeDriverError("22012"))
+    assert database_unavailable(data) is False
+
+
+def test_probes_do_not_need_the_request_threadpool(settings):
+    import asyncio
+
+    app = create_app(settings)
+    from fastapi.routing import APIRoute
+
+    endpoints = [
+        route.endpoint
+        for route in app.routes
+        if isinstance(route, APIRoute)
+        and route.path in ("/healthz", "/readyz")
+    ]
+    assert len(endpoints) == 2
+    assert all(map(asyncio.iscoroutinefunction, endpoints))

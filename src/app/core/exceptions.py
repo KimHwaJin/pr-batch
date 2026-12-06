@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import (
     DBAPIError,
     DisconnectionError,
+    InterfaceError,
     OperationalError,
     SQLAlchemyError,
 )
@@ -18,7 +19,29 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
 # Connection-level failures: retrying later can succeed.
-UNAVAILABLE = (OperationalError, DisconnectionError, PoolTimeout)
+UNAVAILABLE = (
+    OperationalError,
+    InterfaceError,
+    DisconnectionError,
+    PoolTimeout,
+)
+# OperationalErrors that are about one statement, not the connection:
+# statement_timeout (query_canceled) and lock_timeout.
+STATEMENT_SQLSTATES = frozenset({"57014", "55P03"})
+
+
+def sqlstate(exc: SQLAlchemyError) -> str | None:
+    original = exc.orig if isinstance(exc, DBAPIError) else None
+    return getattr(original, "sqlstate", None)
+
+
+def database_unavailable(exc: SQLAlchemyError) -> bool:
+    """The database or the connection to it failed, not the statement."""
+    if isinstance(exc, DBAPIError) and exc.connection_invalidated:
+        return True
+    if not isinstance(exc, UNAVAILABLE):
+        return False
+    return sqlstate(exc) not in STATEMENT_SQLSTATES
 
 
 def database_detail(exc: SQLAlchemyError) -> dict[str, Any]:
@@ -150,8 +173,9 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: SQLAlchemyError
     ) -> JSONResponse:
         facts = database_detail(exc)
-        unavailable = isinstance(exc, UNAVAILABLE) or (
-            isinstance(exc, DBAPIError) and exc.connection_invalidated
+        # A statement or lock timeout is worth retrying too.
+        unavailable = (
+            database_unavailable(exc) or sqlstate(exc) in STATEMENT_SQLSTATES
         )
         logger.error(
             "Database error method=%s path=%s %s",

@@ -9,9 +9,10 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.exceptions import database_unavailable
 from app.db.base import SCHEDULER
 from app.db.session import database_now
 from app.domain.schedule_clock import EPSILON, ScheduleClock
@@ -75,10 +76,9 @@ class Scheduler:
                 self.admit_due(session, batch, now)
                 reset_schedule_failures(batch)
                 return True
-        except (OperationalError, InterfaceError):
-            # The database is unreachable: not this batch's fault.
-            raise
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc, SQLAlchemyError) and database_unavailable(exc):
+                raise  # the database is unreachable: not this batch's fault
             if failed is not None and now is not None:
                 self.record_failure(failed, now)
             raise

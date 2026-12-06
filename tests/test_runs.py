@@ -23,7 +23,8 @@ from conftest import (
     token,
     user_id,
 )
-from sqlalchemy import event, func, select, update
+from sqlalchemy import event, func, select, text, update
+from sqlalchemy.exc import OperationalError
 
 from app.db.base import utcnow
 from app.integrations.executor import ExecutorClient, ExecutorError
@@ -1763,3 +1764,79 @@ def test_tenant_wide_reads_show_every_users_runs(client, execution):
         ).status_code
         == 400
     )
+
+
+@pytest.mark.parametrize("stage", ["prepare", "apply"])
+def test_statement_errors_back_off_instead_of_retrying_forever(
+    client, execution, monkeypatch, stage
+):
+    """A DB error about one statement is the task's problem, not an
+    outage: it backs off and counts toward the give-up limit."""
+    fake, worker = execution
+    run = run_request(client, create_batch(client).json()["id"]).json()
+    handler = HANDLERS[TaskKind.SUBMIT_EXECUTION]
+
+    def broken(session, *args, **kwargs):
+        session.execute(text("SELECT 1 / 0"))  # DataError, not an outage
+
+    monkeypatch.setattr(handler, stage, broken)
+    tick(worker, run)
+    detail = run_get(client, run).json()
+    assert (detail["status"], detail["last_error"]) == (
+        "QUEUED",
+        "UNEXPECTED_ERROR: DataError",
+    )
+    with worker.sessions() as session:
+        task = session.scalars(
+            select(Task).where(Task.run_id == UUID(run["id"]))
+        ).one()
+        assert task.attempts == 1
+        assert task.failing_since is not None
+        assert task.run_at > utcnow()
+    give_up(worker, run)
+    tick(worker, run)
+    assert run_get(client, run).json()["failure_type"] == "ABANDONED"
+
+
+def test_database_outage_leaves_the_task_to_its_lease(
+    client, execution, monkeypatch
+):
+    fake, worker = execution
+    run = run_request(client, create_batch(client).json()["id"]).json()
+    handler = HANDLERS[TaskKind.SUBMIT_EXECUTION]
+
+    def down(*args, **kwargs):
+        raise OperationalError("SELECT 1", None, ConnectionError("gone"))
+
+    monkeypatch.setattr(handler, "prepare", down)
+    due(worker, run["id"])
+    with pytest.raises(OperationalError):
+        worker.tick()
+    with worker.sessions() as session:
+        task = session.scalars(
+            select(Task).where(Task.run_id == UUID(run["id"]))
+        ).one()
+        assert (task.failing_since, task.last_error) == (None, None)
+
+
+def test_last_error_is_clipped_to_its_column():
+    assert BatchRun(last_error="E" * 100).last_error == "E" * 64
+    assert Task(last_error="E" * 100).last_error == "E" * 64
+    assert Task(last_error=None).last_error is None
+
+
+def test_sessions_carry_server_side_timeouts(client):
+    with client.app.state.sessions() as session:
+        settings = {
+            name: session.scalar(text(f"SHOW {name}"))
+            for name in (
+                "statement_timeout",
+                "lock_timeout",
+                "idle_in_transaction_session_timeout",
+            )
+        }
+    assert settings == {
+        "statement_timeout": "30s",
+        "lock_timeout": "10s",
+        "idle_in_transaction_session_timeout": "1min",
+    }
