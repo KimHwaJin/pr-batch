@@ -2,6 +2,7 @@
 background runtime (scheduler + task dispatcher) for this replica."""
 
 import logging
+import threading
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -91,6 +92,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.storage = ScriptStorage(settings.storage_root)
     app.state.runtime = None
     app.state.runtime_catalog = RuntimeCatalog(settings.batch_runtimes)
+    app.state.upload_slots = threading.BoundedSemaphore(
+        settings.upload_concurrency
+    )
     app.state.ready = False
     app.add_middleware(
         RequestSizeLimit, max_bytes=settings.upload_max_bytes + 64 * 1024

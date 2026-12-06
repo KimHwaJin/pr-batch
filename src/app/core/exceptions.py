@@ -86,12 +86,14 @@ class ServiceError(Exception):
         code: str,
         message: str,
         details: list[dict[str, Any]] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
         self.details = details or []
+        self.headers = headers or {}
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -99,7 +101,11 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def service_error(
         request: Request, exc: ServiceError
     ) -> JSONResponse:
-        return error_response(exc.status, exc.code, exc.message, exc.details)
+        response = error_response(
+            exc.status, exc.code, exc.message, exc.details
+        )
+        response.headers.update(exc.headers)
+        return response
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(

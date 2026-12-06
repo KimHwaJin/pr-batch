@@ -72,6 +72,8 @@ VersionView에 `cell_list`가 추가된다.
 
 공백만 있는 코드 셀은 실행하지 않는다(`executed: false`). 원본 바이트는 그대로 보관한다.
 
+스키마 검사는 pr-batch가 읽는 부분(셀의 `id`·`cell_type`·`source`·`execution_count`, 노트북의 `nbformat`·`kernelspec`·`language_info`)에만 적용한다. 셀의 `outputs`·`attachments`·`metadata`와 그 밖의 노트북 metadata는 올바른 JSON이고 타입(배열·객체)만 맞으면 내용은 검사하지 않는다. 그래서 출력이나 metadata가 큰 노트북도 파일 크기 한도 안이면 올릴 수 있다.
+
 ---
 
 ## POST /api/v1/scripts — 업로드
@@ -128,6 +130,7 @@ curl "$BATCH_URL/api/v1/scripts" \
 | --- | --- | --- |
 | 422 | `VALIDATION_ERROR` | `file`·`type` 누락, `type`이 `NOTEBOOK`이 아님, `name` 형식 오류 |
 | 503 | `STORAGE_UNAVAILABLE` | 저장소 장애. 같은 키로 재시도 |
+| 503 | `UPLOAD_BUSY` | 이 Pod에서 동시에 처리 중인 업로드가 `UPLOAD_CONCURRENCY`(기본 2)에 닿음. `Retry-After: 5`. 같은 키로 재시도 |
 
 ---
 

@@ -79,7 +79,7 @@ Batch  1──* SkippedWindow (실행하지 않고 건너뛴 예약 구간)
 | 응답 | 재시도 |
 | --- | --- |
 | 네트워크 오류 / 타임아웃 | 예. 같은 키, 지수 백오프 |
-| 503 (`DATABASE_UNAVAILABLE`, `STORAGE_UNAVAILABLE`, `INCONSISTENT_STATE`) | 예. 같은 키, 백오프 |
+| 503 (`DATABASE_UNAVAILABLE`, `STORAGE_UNAVAILABLE`, `INCONSISTENT_STATE`, `UPLOAD_BUSY`) | 예. 같은 키, 백오프 |
 | 503 `EXECUTOR_NOT_CONFIGURED`, `RUNTIMES_NOT_CONFIGURED` | 아니오 (서버 설정 문제, 운영자에게 알림) |
 | 409 `REVISION_CONFLICT` | 자원을 다시 GET한 뒤 새 `ETag`와 **새** Idempotency-Key로 재시도 |
 | 400, 401, 403, 404, 413, 422, 500, 그 밖의 409 | 아니오 |
@@ -250,6 +250,7 @@ RETRYABLE_503 = {
     "DATABASE_UNAVAILABLE",
     "STORAGE_UNAVAILABLE",
     "INCONSISTENT_STATE",
+    "UPLOAD_BUSY",  # 업로드만. Retry-After: 5
 }
 
 

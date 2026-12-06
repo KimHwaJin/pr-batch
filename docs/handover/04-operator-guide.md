@@ -159,7 +159,7 @@ Executor 호출에는 pr-batch의 `EXECUTOR_API_KEY`와 **Run을 만들 때 고�
 
 | 지점 | 무엇이 부하가 되나 | 조정 값 | 징후 |
 | --- | --- | --- | --- |
-| **노트북 업로드** | 요청 본문 전체(최대 `UPLOAD_MAX_BYTES`+64KiB, 기본 약 10MiB)를 메모리에 받은 뒤 JSON 파싱·셀 검증·파일 쓰기(fsync). API 중 CPU·메모리를 가장 많이 씀 | `UPLOAD_MAX_BYTES`, `MAX_NOTEBOOK_CELLS`(1000), `MAX_CODE_CELLS`(100), `CELL_MAX_BYTES`(1MiB) | 업로드 지연, CPU 상승, 큰 파일 동시 업로드 시 메모리 급증 |
+| **노트북 업로드** | 요청 본문 전체(최대 `UPLOAD_MAX_BYTES`+64KiB, 기본 약 10MiB)를 메모리에 받은 뒤 JSON 파싱·셀 검증·파일 쓰기(fsync). 셀 출력과 metadata는 읽고 버리므로 파싱 메모리는 파일 크기의 약 3배 이내(10MiB 파일에 약 30MB). Pod당 동시 업로드는 `UPLOAD_CONCURRENCY`개로 묶음 | `UPLOAD_MAX_BYTES`, `UPLOAD_CONCURRENCY`(2), `MAX_NOTEBOOK_CELLS`(1000), `MAX_CODE_CELLS`(100), `CELL_MAX_BYTES`(1MiB) | 업로드 지연, CPU 상승, 503 `UPLOAD_BUSY` 증가(동시 업로드 몰림) |
 | **정각 몰림** (예: 매일 09:00) | 스케줄러는 루프 한 바퀴에 배치 1개씩 처리. dispatcher는 인스턴스당 `TASK_CONCURRENCY`(2)개씩 Executor 호출. 실제 처리량 상한은 **Executor BATCH 슬롯 수** | `TASK_CONCURRENCY`, Executor 쪽 슬롯 | `scheduled_for` 대비 `submitted_at` 지연, QUEUED 적체 |
 | **상태 조회 폴링** | 등록 배치 수가 아니라 **실행 중 Run 수**에 비례. Run당 5초에서 시작해 두 배씩 최대 60초 간격 | `SYNC_INITIAL_SECONDS`, `SYNC_MAX_SECONDS` | Executor 조회 증가. 종료 감지 지연 최대 약 60초 |
 | **Executor 동시 요청** | 인스턴스 수 × `TASK_CONCURRENCY`로 상한이 묶임. 늘려도 Executor 슬롯 이상으로 빨라지지 않음(부하 측정 결과) | `TASK_CONCURRENCY` | Task `run_at` 대비 처리 지연 |

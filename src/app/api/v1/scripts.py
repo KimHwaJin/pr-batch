@@ -17,6 +17,7 @@ from app.api.deps import (
     Revision,
     Scripts,
     SettingsDep,
+    UploadSlot,
     mutation_response,
     uploaded_script,
 )
@@ -41,6 +42,7 @@ def create_script(
     key: Key,
     settings: SettingsDep,
     service: Scripts,
+    slot: UploadSlot,
     file: Annotated[UploadFile, File()],
     type: Annotated[ScriptType, Form()],
     name: Annotated[Name | None, Form()] = None,
@@ -106,6 +108,7 @@ def add_version(
     service: Scripts,
     script_id: UUID,
     key: Key,
+    slot: UploadSlot,
     file: Annotated[UploadFile, File()],
 ) -> JSONResponse:
     # A version is always parsed as the script's own type.

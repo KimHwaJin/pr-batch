@@ -79,7 +79,7 @@ Retry policy for generated code:
 | Response | Retry? |
 | --- | --- |
 | Network error / timeout | Yes, same key, exponential backoff |
-| 503 (`DATABASE_UNAVAILABLE`, `STORAGE_UNAVAILABLE`, `INCONSISTENT_STATE`) | Yes, same key, backoff |
+| 503 (`DATABASE_UNAVAILABLE`, `STORAGE_UNAVAILABLE`, `INCONSISTENT_STATE`, `UPLOAD_BUSY`) | Yes, same key, backoff |
 | 503 `EXECUTOR_NOT_CONFIGURED`, `RUNTIMES_NOT_CONFIGURED` | No (server misconfiguration; surface to operator) |
 | 409 `REVISION_CONFLICT` | Re-GET the resource, then retry with the new `ETag` and a **new** Idempotency-Key |
 | 400, 401, 403, 404, 413, 422, 500, other 409 | No |
@@ -250,6 +250,7 @@ RETRYABLE_503 = {
     "DATABASE_UNAVAILABLE",
     "STORAGE_UNAVAILABLE",
     "INCONSISTENT_STATE",
+    "UPLOAD_BUSY",  # uploads only; Retry-After: 5
 }
 
 
