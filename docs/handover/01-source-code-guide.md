@@ -101,9 +101,11 @@ tests/                     pytest
 ```text
 POST /api/v1/scripts (multipart)
  → api/v1/scripts.py::create_script
+ → api/deps.py::upload_slot                  Pod당 UPLOAD_CONCURRENCY개, 넘치면 503 UPLOAD_BUSY
  → api/deps.py::uploaded_script              파일 읽기 (RequestSizeLimit가 본문 크기 선제한)
  → services/script_service.py::create_script
-     → domain/notebook_parser.py             JSON 파싱, 셀 수·크기·언어 검증 → 실행 셀 목록
+     → domain/notebook_parser.py             JSON을 값 단위로 읽어 뼈대만 남김(출력·metadata는 버림),
+                                             셀 수·크기·언어 검증 → 실행 셀 목록
      → storage/script_storage.py::save       임시 폴더에 원본+셀 파일 쓰기(fsync) → rename
      → DB: Script + ScriptVersion insert     (실패 시 storage.discard로 파일 정리)
      → services/idempotency.py::run          같은 트랜잭션에서 첫 응답 저장
@@ -273,7 +275,7 @@ handler(`tasks/handlers.py`):
 | --- | --- |
 | 연결 | `DATABASE_URL`(필수), `STORAGE_ROOT`(필수), `EXECUTOR_BASE_URL`, `EXECUTOR_API_KEY` |
 | 인증 | `AUTH_CLIENTS` |
-| 업로드 제한 | `UPLOAD_MAX_BYTES`, `MAX_CODE_CELLS`, `MAX_NOTEBOOK_CELLS`, `CELL_MAX_BYTES` |
+| 업로드 제한 | `UPLOAD_MAX_BYTES`, `UPLOAD_CONCURRENCY`, `MAX_CODE_CELLS`, `MAX_NOTEBOOK_CELLS`, `CELL_MAX_BYTES` |
 | 런타임 | `BATCH_RUNTIMES` |
 | 백그라운드 | `BACKGROUND_ENABLED`, `TASK_CONCURRENCY`, `TASK_LEASE_SECONDS`, `IDLE_MAX_SECONDS`, `SYNC_INITIAL_SECONDS`, `SYNC_MAX_SECONDS`, `SHUTDOWN_GRACE_SECONDS`, `TASK_GIVE_UP_SECONDS`, `SCHEDULE_RETRY_SECONDS`, `SCHEDULE_RETRY_LIMIT` |
 | 보존 | `IDEMPOTENCY_RETENTION_DAYS`, `TASK_RETENTION_DAYS` |

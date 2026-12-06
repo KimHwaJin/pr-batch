@@ -160,6 +160,7 @@ Executor와 같은 규칙이다. 읽기(GET) API에만 적용되고, 쓰기는 �
 | 422 | `INVALID_REVISION`, `INVALID_CURSOR` 등 | 헤더·쿼리 값 형식 오류 (쿼리 `user_id` 형식 오류는 `VALIDATION_ERROR`) | 아니오 |
 | 500 | `INTERNAL_ERROR` | DB 제약 위반 등 서버 쪽 오류 | 아니오. `details[0].context`(`error_id` 등)를 pr-batch 담당자에게 전달 |
 | 503 | `DATABASE_UNAVAILABLE`, `STORAGE_UNAVAILABLE`, `INCONSISTENT_STATE` | 일시 장애 | 예, 같은 `Idempotency-Key`로 잠시 뒤 |
+| 503 | `UPLOAD_BUSY` | 동시에 처리 중인 업로드가 한도(`UPLOAD_CONCURRENCY`, 기본 2)에 닿음. `Retry-After: 5` | 예, 같은 `Idempotency-Key`로 `Retry-After`초 뒤 |
 | 503 | `EXECUTOR_NOT_CONFIGURED`, `RUNTIMES_NOT_CONFIGURED` | 서버 설정 누락 | 설정이 고쳐진 뒤 |
 
 DB 오류 응답(503 `DATABASE_UNAVAILABLE`, 500 `INTERNAL_ERROR`)은 `details`에 `location: ["database"]` 항목 하나가

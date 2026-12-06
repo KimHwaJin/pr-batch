@@ -1,13 +1,15 @@
 """Request dependencies: identity, write headers and service wiring."""
 
 import re
+import threading
+from collections.abc import Iterator
 from typing import Annotated, cast
 
 from fastapi import Depends, Header, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.core.config import Settings
-from app.core.exceptions import ServiceError
+from app.core.exceptions import ServiceError, detail
 from app.core.security import (
     Caller,
     Identity,
@@ -102,6 +104,39 @@ def require_executor(settings: Settings) -> None:
         raise ServiceError(
             503, "EXECUTOR_NOT_CONFIGURED", "Configure Executor first."
         )
+
+
+# Seconds a client waits before retrying a 503 UPLOAD_BUSY.
+UPLOAD_RETRY_AFTER = 5
+
+
+def upload_slot(request: Request) -> Iterator[None]:
+    """Hold one of the pod's UPLOAD_CONCURRENCY upload slots, or 503.
+
+    Parsing and storing an upload holds the file and its cells in
+    memory; bounding how many run at once bounds the pod's memory.
+    """
+    slots = cast(threading.BoundedSemaphore, request.app.state.upload_slots)
+    if not slots.acquire(blocking=False):
+        limit = cast(Settings, request.app.state.settings).upload_concurrency
+        raise ServiceError(
+            503,
+            "UPLOAD_BUSY",
+            "Too many uploads in progress; retry shortly.",
+            [
+                detail(
+                    ["body", "file"], "upload_concurrency_limit", limit=limit
+                )
+            ],
+            headers={"Retry-After": str(UPLOAD_RETRY_AFTER)},
+        )
+    try:
+        yield
+    finally:
+        slots.release()
+
+
+UploadSlot = Annotated[None, Depends(upload_slot)]
 
 
 def uploaded_script(

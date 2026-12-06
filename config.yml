@@ -10,6 +10,8 @@ MAX_CODE_CELLS: 100
 # All cells (markdown and raw too); keep at least MAX_CODE_CELLS.
 MAX_NOTEBOOK_CELLS: 1000
 CELL_MAX_BYTES: 1048576
+# Uploads parsed at once per pod; more get 503 UPLOAD_BUSY + Retry-After.
+UPLOAD_CONCURRENCY: 2
 DB_AUTO_MIGRATE: true
 # Swagger (/docs, /redoc) and the OpenAPI schema: on by default (local runs
 # and the local Docker stack). Internal network rules keep it off in dev, stg

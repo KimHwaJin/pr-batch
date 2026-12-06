@@ -129,6 +129,8 @@ def settings(tmp_path: Path) -> Settings:
         auth_clients=[CALLER, PLAIN, WILD],
         db_auto_migrate=False,
         background_enabled=False,
+        # Room for the concurrent-upload race tests; the 503 has its own.
+        upload_concurrency=8,
     )
 
 

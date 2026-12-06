@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     # validation, whose memory grows ~30x the file for many tiny cells.
     max_notebook_cells: int = Field(default=1000, ge=1, le=20000)
     cell_max_bytes: int = Field(default=1024 * 1024, ge=1)
+    # Uploads parsed at once per pod; more get 503 UPLOAD_BUSY.
+    upload_concurrency: int = Field(default=2, ge=1, le=64)
     # Remote calls never hold a connection, so a small pool suffices.
     db_pool_size: int = Field(default=2, ge=1, le=100)
     db_max_overflow: int = Field(default=4, ge=0, le=100)

@@ -10,11 +10,27 @@ logger = logging.getLogger(__name__)
 
 
 class RequestSizeLimit:
-    """Bound chunked and multipart bodies before the form parser runs."""
+    """Bound chunked and multipart bodies before the form parser runs.
+
+    The chunks are kept as received and handed on one by one, so the body
+    is held once (not joined into a second copy), and each chunk is let go
+    as the app reads it.
+    """
 
     def __init__(self, app: ASGIApp, max_bytes: int) -> None:
         self.app = app
         self.max_bytes = max_bytes
+
+    async def too_large(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        response = error_response(
+            413,
+            "REQUEST_TOO_LARGE",
+            "Body too large.",
+            [detail(["body"], "too_large", limit=self.max_bytes)],
+        )
+        await response(scope, receive, send)
 
     async def __call__(
         self, scope: Scope, receive: Receive, send: Send
@@ -22,32 +38,32 @@ class RequestSizeLimit:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        body = bytearray()
+        for name, value in scope["headers"]:
+            if name == b"content-length":
+                if value.isdigit() and int(value) > self.max_bytes:
+                    await self.too_large(scope, receive, send)
+                    return
+                break
+        messages: list[Message] = []
+        size = 0
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
-            chunk = message.get("body", b"")
-            if len(body) + len(chunk) > self.max_bytes:
-                response = error_response(
-                    413,
-                    "REQUEST_TOO_LARGE",
-                    "Body too large.",
-                    [detail(["body"], "too_large", limit=self.max_bytes)],
-                )
-                await response(scope, receive, send)
+            size += len(message.get("body", b""))
+            if size > self.max_bytes:
+                messages.clear()
+                await self.too_large(scope, receive, send)
                 return
-            body.extend(chunk)
+            messages.append(message)
             if not message.get("more_body", False):
                 break
-        delivered = False
+        messages.reverse()
 
         async def buffered_receive() -> Message:
-            nonlocal delivered
-            if delivered:
-                return await receive()
-            delivered = True
-            return {"type": "http.request", "body": bytes(body)}
+            if messages:
+                return messages.pop()
+            return await receive()
 
         await self.app(scope, buffered_receive, send)
 
