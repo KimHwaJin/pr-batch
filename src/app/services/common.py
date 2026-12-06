@@ -134,7 +134,17 @@ def check_revision(revision: int, expected: int) -> None:
 
 # Every list returns an opaque `next_cursor` (AIP-158 page tokens): the
 # client sends it back verbatim and never builds or parses one.
-CURSOR_ERRORS = (ValueError, TypeError, IndexError, KeyError, binascii.Error)
+# Whatever a hand-made cursor can raise while being decoded (e.g. UUID(1)
+# raises AttributeError, deep nesting RecursionError).
+CURSOR_ERRORS = (
+    ValueError,
+    TypeError,
+    IndexError,
+    KeyError,
+    AttributeError,
+    RecursionError,
+    binascii.Error,
+)
 
 
 def opaque(parts: list[object]) -> str:

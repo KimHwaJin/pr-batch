@@ -1840,3 +1840,22 @@ def test_sessions_carry_server_side_timeouts(client):
         "lock_timeout": "10s",
         "idle_in_transaction_session_timeout": "1min",
     }
+
+
+def test_skipped_runs_get_no_step_rows(client, execution):
+    _, worker = execution
+    batch = create_batch(client).json()
+    first = run_request(client, batch["id"]).json()
+    skipped = run_request(client, batch["id"], "again").json()
+    assert skipped["status"] == "SKIPPED"
+    with worker.sessions() as session:
+        steps = {
+            run_id: count
+            for run_id, count in session.execute(
+                select(RunStepBinding.run_id, func.count()).group_by(
+                    RunStepBinding.run_id
+                )
+            )
+        }
+    assert steps == {UUID(first["id"]): 1}
+    assert run_get(client, skipped).json()["steps"] == []

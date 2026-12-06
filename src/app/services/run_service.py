@@ -207,7 +207,8 @@ def admit_run(
     session.add(run)
     session.flush()
     log_status_change(run, None)
-    for cell in version.cell_map:
+    # A skipped run never executes: no step rows (the table is kept forever).
+    for cell in version.cell_map if target != RunStatus.SKIPPED else ():
         session.add(
             RunStepBinding(
                 run_id=run.id,

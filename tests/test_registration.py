@@ -859,3 +859,42 @@ def test_upload_files_are_kept_only_for_committed_versions(
     added = add_version(client, notebook, "new", notebook_bytes("x = 2"))
     assert added.status_code == 201
     assert len(version_dirs(settings)) == 2
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [[1, 2], ["2026-01-01T00:00:00+00:00", 1], [[[]]], {"a": 1}, [None]],
+)
+def test_hand_made_cursors_are_422_not_500(client, parts):
+    import base64
+
+    cursor = base64.urlsafe_b64encode(json.dumps(parts).encode()).decode()
+    for url in (SCRIPTS, API):
+        response = client.get(url, params={"cursor": cursor}, headers=token())
+        assert response.status_code == 422, (url, parts, response.text)
+        assert response.json()["error"]["code"] == "INVALID_CURSOR"
+
+
+def test_patch_with_current_values_changes_nothing(client):
+    batch = create_batch(client).json()
+    same = patch_batch(
+        client,
+        batch,
+        "same",
+        {
+            "name": batch["name"],
+            "script_id": batch["script_id"],
+            "script_version_number": batch["script_version_number"],
+            "runtime": batch["runtime"],
+            "schedule": batch["schedule"],
+            "policy": {"overlap": {"mode": "SKIP"}},
+        },
+    )
+    assert same.status_code == 200, same.text
+    assert (same.json()["revision"], same.json()["config_number"]) == (
+        batch["revision"],
+        batch["config_number"],
+    )
+    changed = patch_batch(client, batch, "changed", {"name": "other"})
+    assert changed.json()["revision"] == batch["revision"] + 1
+    assert changed.json()["config_number"] == batch["config_number"]

@@ -13,10 +13,11 @@ CELL_MAX_BYTES: 1048576
 # Uploads parsed at once per pod; more get 503 UPLOAD_BUSY + Retry-After.
 UPLOAD_CONCURRENCY: 2
 DB_AUTO_MIGRATE: true
-# Swagger (/docs, /redoc) and the OpenAPI schema: on by default (local runs
-# and the local Docker stack). Internal network rules keep it off in dev, stg
-# and prd: config.{dev,stg,prd}.yml set it to false.
-DOCS_ENABLED: true
+# Swagger (/docs, /redoc) and the OpenAPI schema: off unless an environment
+# turns it on (internal network rules), so a missing config.{APP_ENV}.yml
+# cannot open it. Local runs turn it on: .env (DOCS_ENABLED=true) and
+# compose.yaml.
+DOCS_ENABLED: false
 # Schema path, used only while DOCS_ENABLED is true; unset serves no docs.
 OPENAPI_URL: /openapi
 # Per pod: 4 background loops plus API requests share this pool.

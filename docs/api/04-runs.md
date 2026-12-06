@@ -74,7 +74,7 @@
 | `submitted_at`, `started_at`, `finished_at`, `observed_at`, `completed_at` | date-time \| null | 제출 / 코드 시작 / 코드 종료 / 마지막 상태 확인 / pr-batch에서 끝난 시각 |
 | 감사 필드 | | [공통 응답 필드](00-common.md#7-공통-응답-필드) |
 
-**RunDetail**은 RunView에 `steps`가 추가된다.
+**RunDetail**은 RunView에 `steps`가 추가된다. 생략된 실행(`SKIPPED`)은 돌지 않으므로 `steps`가 빈 배열이다.
 
 | 필드 | 설명 |
 | --- | --- |
