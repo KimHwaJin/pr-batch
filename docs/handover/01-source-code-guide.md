@@ -208,7 +208,7 @@ handler(`tasks/handlers.py`):
 | 수정·삭제는 `If-Match: <revision>`. 어긋나면 409 `REVISION_CONFLICT` | `api/deps.py::expected_revision`, `services/common.py::check_revision` |
 | 목록은 커서 페이지(`created_at`, `id` 역순) | `services/common.py` |
 | 오류 형식 `{"error": {"code", "message", "details"}}`. 검증 오류는 입력값을 되돌려주지 않음 | `core/exceptions.py` |
-| DB 연결 오류 → 503 `DATABASE_UNAVAILABLE`, 그 밖의 DB 오류 → 500 `INTERNAL_ERROR` | `core/exceptions.py::database_error` |
+| DB 연결 오류·문장/잠금 timeout → 503 `DATABASE_UNAVAILABLE`, 그 밖의 DB 오류 → 500 `INTERNAL_ERROR`. 응답에는 `error_id`만, DB 객체 이름은 로그에만. 예상 못 한 예외도 500 `INTERNAL_ERROR` 공통 형식 | `core/exceptions.py::database_error`, `unexpected_error` |
 
 엔드포인트 목록(모두 `/api/v1` 아래):
 

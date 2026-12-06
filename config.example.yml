@@ -36,7 +36,8 @@ EXECUTOR_BASE_URL: http://REPLACE_EXECUTOR_HOST:8000
 EXECUTOR_API_KEY: REPLACE_EXECUTOR_KEY
 
 # Swagger 화면과 스키마(/docs, /redoc, /openapi) 노출 여부.
-# 기본값: true. 현재 config.{dev,stg,prd}.yml은 내부망 규정에 따라 false입니다.
+# 기본값: false (config.yml도 false). 환경 파일이 빠져도 열리지 않게 꺼 두고,
+# 로컬에서만 .env(DOCS_ENABLED=true)나 compose.yaml로 켭니다.
 # 예시: true (로컬), false (공유 환경)
 DOCS_ENABLED: false
 

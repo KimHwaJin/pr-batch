@@ -49,7 +49,7 @@ def app(settings):
     return app
 
 
-def test_integrity_error_is_500_with_schema_detail(app, caplog):
+def test_integrity_error_is_500_with_only_an_error_id(app, caplog):
     caplog.set_level(logging.ERROR, "app.core.exceptions")
     response = TestClient(app).get("/unique")
     assert response.status_code == 500
@@ -61,13 +61,15 @@ def test_integrity_error_is_500_with_schema_detail(app, caplog):
         "database_error",
     )
     detail = entry["context"]
-    assert detail["type"] == "IntegrityError"
-    assert detail["sqlstate"] == "23505"
-    assert detail["table"] == "batch_runs"
-    assert detail["constraint"] == "uq_run_occurrence"
-    assert "secret" not in response.text and "INSERT" not in response.text
+    # Only the id goes out; table, constraint and sqlstate stay in the log.
+    assert list(detail) == ["error_id"]
+    for internal in ("batch_runs", "uq_run_occurrence", "23505", "secret"):
+        assert internal not in response.text
+    assert "INSERT" not in response.text
     (record,) = caplog.records
     assert detail["error_id"] in record.getMessage()
+    assert "table=batch_runs" in record.getMessage()
+    assert "sqlstate=23505" in record.getMessage()
     assert "method=GET path=/unique" in record.getMessage()
     assert record.exc_info is not None
 
@@ -110,3 +112,20 @@ def test_limit_errors_carry_context(settings):
             "context": {"limit": 2, "requested": 4},
         }
     ]
+
+
+def test_unexpected_errors_use_the_envelope(settings, capsys):
+    app = create_app(settings)
+
+    def bug():
+        raise KeyError("internal detail")
+
+    app.add_api_route("/bug", bug)
+    response = TestClient(app, raise_server_exceptions=False).get("/bug")
+    assert response.status_code == 500
+    error = response.json()["error"]
+    assert error["code"] == "INTERNAL_ERROR"
+    assert "internal detail" not in response.text
+    error_id = error["details"][0]["context"]["error_id"]
+    # The app's own log handler writes to stdout.
+    assert f"error_id={error_id} type=KeyError" in capsys.readouterr().out

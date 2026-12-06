@@ -258,6 +258,7 @@ curl -X PATCH "$BATCH_URL/api/v1/batches/$BATCH_ID" \
 - `policy`: 같은 모드면 보낸 값만 바뀐다. 다른 `mode`를 보내면 그 구역은 새 모드의 기본값에서 다시 시작한다.
   합친 결과가 맞지 않으면 422 `INVALID_POLICY`(메시지에 어느 값인지 포함). 예: QUEUE에 `max_concurrent`만 보냄.
 - 이름 외의 값이 바뀌면 `config_number`가 오른다. 이미 접수된 실행은 접수 당시 설정으로 돈다.
+- 보낸 값이 모두 현재 값과 같으면 아무것도 바뀌지 않는다. 200과 현재 상태를 주고 `revision`·`config_number`도 그대로다.
 - 활성 배치:
   - `schedule: null`은 409 `SCHEDULE_REQUIRED`. 먼저 비활성화한다.
   - 새 일정에 앞으로의 실행 시각이 없으면 422 `NO_FUTURE_OCCURRENCE`.

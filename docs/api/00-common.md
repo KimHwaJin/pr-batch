@@ -164,8 +164,9 @@ Executor와 같은 규칙이다. 읽기(GET) API에만 적용되고, 쓰기는 �
 | 503 | `EXECUTOR_NOT_CONFIGURED`, `RUNTIMES_NOT_CONFIGURED` | 서버 설정 누락 | 설정이 고쳐진 뒤 |
 
 DB 오류 응답(503 `DATABASE_UNAVAILABLE`, 500 `INTERNAL_ERROR`)은 `details`에 `location: ["database"]` 항목 하나가
-붙는다(`context`: `error_id`, `type`, `driver_error`, `sqlstate`, `table`, `column`, `constraint` 중 있는 것).
-`error_id`로 서버 로그를 찾는다. SQL 문이나 요청 값은 들어가지 않는다.
+붙고 `context`에는 `error_id`만 들어간다. 테이블·컬럼·제약 이름과 `sqlstate`는 서버 로그에만 남으므로, 운영자는
+`error_id`로 로그를 찾는다. 그 밖의 예상하지 못한 서버 오류도 같은 형식의 500 `INTERNAL_ERROR`이며
+`details[0]`은 `location: ["server"]`, `context: {"error_id": ...}`이다.
 
 ## 7. 공통 응답 필드
 

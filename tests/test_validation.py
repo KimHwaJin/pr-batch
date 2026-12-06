@@ -17,6 +17,7 @@ from conftest import (
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from app.core.config import Settings
 from app.core.exceptions import ServiceError
 from app.core.security import Principal
 from app.domain.notebook_parser import parse_notebook
@@ -423,18 +424,27 @@ def test_monthly_nth_weekday_and_interval_anchor_default():
     assert following.astimezone(SEOUL).hour == 1
 
 
-def test_docs_are_on_by_default_and_can_be_turned_off(settings):
-    with TestClient(create_app(settings)) as client:
-        assert client.get("/docs").status_code == 200
+def test_docs_are_off_by_default_and_can_be_turned_on(settings):
+    """A missing environment file must not open Swagger."""
+    assert Settings.model_fields["docs_enabled"].default is False
+    root = Path(__file__).resolve().parents[1]
+    assert (
+        yaml.safe_load((root / "config.yml").read_text())["DOCS_ENABLED"]
+        is False
+    )
     schema = settings.openapi_url
     assert schema
-    settings = settings.model_copy(update={"docs_enabled": False})
     with TestClient(create_app(settings)) as client:
         for path in ("/docs", "/redoc", schema):
             assert client.get(path).status_code == 404, path
+    settings = settings.model_copy(update={"docs_enabled": True})
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/docs").status_code == 200
+        assert client.get(schema).status_code == 200
 
 
 def test_schema_path_comes_from_settings(settings):
+    settings = settings.model_copy(update={"docs_enabled": True})
     custom = settings.model_copy(update={"openapi_url": "/spec/v1"})
     with TestClient(create_app(custom)) as client:
         assert client.get("/spec/v1").status_code == 200

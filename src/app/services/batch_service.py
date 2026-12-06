@@ -142,6 +142,19 @@ def anchored(schedule: Schedule | None, now: datetime) -> Schedule | None:
     return schedule
 
 
+def same_schedule(
+    requested: Schedule | None, current: Schedule | None
+) -> bool:
+    """requested saves as current (an omitted INTERVAL anchor is filled
+    with the one already saved)."""
+    if requested is None or current is None:
+        return requested is None and current is None
+    anchor = getattr(current.definition, "anchor", None)
+    if anchor is not None:
+        requested = anchored(requested, anchor)
+    return dump(requested) == dump(current)
+
+
 def script_type_of(session: Session, version: ScriptVersion) -> ScriptType:
     script = session.get(Script, version.script_id)
     assert script is not None
@@ -297,6 +310,14 @@ class BatchService:
             config = current_config(session, batch)
             now = database_now(session)
             changed = set(fields)
+            # Values equal to the current ones change nothing: no new
+            # config version, no revision bump.
+            if data.name is None or data.name == batch.name:
+                changed.discard("name")
+            if changed - {"name"} and self.config_unchanged(
+                session, owner, config, data
+            ):
+                changed &= {"name"}
             if not changed:
                 return 200, self.view(
                     session,
@@ -318,6 +339,41 @@ class BatchService:
             ).model_dump(mode="json")
 
         return self.idempotency.run(owner, operation, key, payload, action)
+
+    def config_unchanged(
+        self,
+        session: Session,
+        owner: Principal,
+        current: BatchConfig,
+        data: UpdateBatch,
+    ) -> bool:
+        """Whether applying data would save the same configuration."""
+        fields = data.model_fields_set
+        if "script_id" in fields or "script_version_number" in fields:
+            version = self.resolve_version(
+                session,
+                owner,
+                data.script_id or current.script_id,
+                data.script_version_number,
+            )
+            if version.id != current.script_version_id:
+                return False
+        if (
+            data.runtime is not None
+            and data.runtime.model_dump(mode="json") != current.runtime
+        ):
+            return False
+        if "schedule" in fields and not same_schedule(
+            data.schedule, schedule_of(current)
+        ):
+            return False
+        if data.policy is not None:
+            merged = merged_policy(
+                policy_of(current), data.policy.model_dump(exclude_none=True)
+            )
+            if merged.model_dump(mode="json") != current.policy:
+                return False
+        return True
 
     def next_config(
         self,

@@ -184,7 +184,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             " ".join(f"{k}={v}" for k, v in facts.items()),
             exc_info=exc,
         )
-        details = [detail(["database"], "database_error", **facts)]
+        # The facts stay in the log: callers get only the id to quote.
+        details = [
+            detail(["database"], "database_error", error_id=facts["error_id"])
+        ]
         if unavailable:
             return error_response(
                 503,
@@ -197,4 +200,26 @@ def register_exception_handlers(app: FastAPI) -> None:
             "INTERNAL_ERROR",
             "Database error; retrying will not help.",
             details,
+        )
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
+        # A bug: the common envelope instead of a plain-text 500, and an id
+        # that ties the response to its log line.
+        error_id = uuid4().hex
+        logger.error(
+            "Unexpected error method=%s path=%s error_id=%s type=%s",
+            request.method,
+            request.url.path,
+            error_id,
+            type(exc).__name__,
+            exc_info=exc,
+        )
+        return error_response(
+            500,
+            "INTERNAL_ERROR",
+            "Unexpected server error.",
+            [detail(["server"], "unexpected_error", error_id=error_id)],
         )

@@ -22,6 +22,8 @@ x-batch-env: &batch-env
   SYNC_INITIAL_SECONDS: ${PR_BATCH_SYNC_INITIAL_SECONDS:-2}
   SYNC_MAX_SECONDS: ${PR_BATCH_SYNC_MAX_SECONDS:-10}
   DB_AUTO_MIGRATE: "true"
+  # Swagger is off by default (config.yml); on for the local stack.
+  DOCS_ENABLED: "true"
   # Defaults match config.yml; override to compare under load_check.
   DB_POOL_SIZE: ${PR_BATCH_DB_POOL_SIZE:-2}
   DB_MAX_OVERFLOW: ${PR_BATCH_DB_MAX_OVERFLOW:-4}
