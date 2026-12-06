@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.exceptions import database_unavailable
 from app.db.base import DISPATCHER
 from app.db.session import database_now
 from app.integrations.executor import ExecutorError
@@ -120,8 +121,12 @@ class Dispatcher:
                 # A savepoint keeps the claim when prepare itself breaks.
                 with session.begin_nested():
                     context = self.prepare(session, claimed)
-            except SQLAlchemyError:
-                raise
+            except SQLAlchemyError as exc:
+                if database_unavailable(exc):
+                    raise  # an outage: the lease recovers the task
+                # A statement error (constraint, length, timeout) is this
+                # task's problem: back off and give up like other errors.
+                broken = unexpected(claimed, "prepare", exc)
             except Exception as exc:
                 broken = unexpected(claimed, "prepare", exc)
         if broken is not None:
@@ -155,8 +160,10 @@ class Dispatcher:
                     run.stamp_updated(DISPATCHER, now)
         except ExecutorError as exc:  # contract violations found in apply
             self.fail(claimed, exc)
-        except SQLAlchemyError:
-            raise  # an outage, not this task's fault: the lease recovers it
+        except SQLAlchemyError as exc:
+            if database_unavailable(exc):
+                raise  # an outage: the lease recovers the task
+            self.fail(claimed, unexpected(claimed, "apply", exc))
         except Exception as exc:
             self.fail(claimed, unexpected(claimed, "apply", exc))
         return True

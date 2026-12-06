@@ -106,9 +106,9 @@ POST /api/v1/scripts (multipart)
  → services/script_service.py::create_script
      → domain/notebook_parser.py             JSON을 값 단위로 읽어 뼈대만 남김(출력·metadata는 버림),
                                              셀 수·크기·언어 검증 → 실행 셀 목록
-     → storage/script_storage.py::save       임시 폴더에 원본+셀 파일 쓰기(fsync) → rename
-     → DB: Script + ScriptVersion insert     (실패 시 storage.discard로 파일 정리)
-     → services/idempotency.py::run          같은 트랜잭션에서 첫 응답 저장
+     → storage/script_storage.py::save       트랜잭션 밖에서 원본+셀 파일 쓰기(fsync) → rename
+     → services/idempotency.py::run          짧은 트랜잭션: Script + ScriptVersion insert, 첫 응답 저장
+                                             (실패하거나 재생 응답이면 storage.discard로 파일 정리)
 ```
 
 같은 내용(sha256)을 다시 올리면 새 버전 대신 기존 버전을 돌려준다(`uq_version_content`).

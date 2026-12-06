@@ -15,9 +15,16 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.db.base import AuditMixin, Base, utcnow
+
+LAST_ERROR_LENGTH = 64
+
+
+def clip_error(value: str | None) -> str | None:
+    """last_error is a short code; a longer one would fail the write."""
+    return value[:LAST_ERROR_LENGTH] if value is not None else None
 
 
 class BatchRun(AuditMixin, Base):
@@ -88,7 +95,12 @@ class BatchRun(AuditMixin, Base):
     attempts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     retry_info: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Latest communication/contract error while progressing the run.
-    last_error: Mapped[str | None] = mapped_column(String(64))
+    last_error: Mapped[str | None] = mapped_column(String(LAST_ERROR_LENGTH))
+
+    @validates("last_error")
+    def clip_last_error(self, _: str, value: str | None) -> str | None:
+        return clip_error(value)
+
     submitted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
@@ -157,7 +169,12 @@ class Task(Base):
     lease_until: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
-    last_error: Mapped[str | None] = mapped_column(String(64))
+    last_error: Mapped[str | None] = mapped_column(String(LAST_ERROR_LENGTH))
+
+    @validates("last_error")
+    def clip_last_error(self, _: str, value: str | None) -> str | None:
+        return clip_error(value)
+
     # First failure since the last successful call; the dispatcher gives
     # up on the run once failures have lasted task_give_up_seconds.
     failing_since: Mapped[datetime | None] = mapped_column(

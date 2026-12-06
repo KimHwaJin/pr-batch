@@ -2,7 +2,9 @@
 reads."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import PurePath
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, exists, select
@@ -38,6 +40,17 @@ from app.services.common import (
 )
 from app.services.idempotency import Idempotency, MutationResult
 from app.storage.script_storage import ScriptStorage
+
+
+@dataclass
+class Staged:
+    """A version's files, written before its transaction."""
+
+    version_id: UUID
+    directory: str
+    original_path: str
+    cell_map: list[dict[str, Any]]
+    used: bool = False
 
 
 def version_view(version: ScriptVersion) -> VersionView:
@@ -86,43 +99,47 @@ class ScriptService:
         self.storage = storage
         self.idempotency = Idempotency(sessions)
 
+    def stage(
+        self, files_owner: Principal, script_id: UUID, parsed: ParsedScript
+    ) -> Staged:
+        """Write a version's files before any transaction opens, so no DB
+        connection or lock is held while they are written and fsynced."""
+        version_id = uuid4()
+        try:
+            directory, path, cell_map = self.storage.save(
+                files_owner, script_id, version_id, parsed
+            )
+        except OSError as exc:
+            raise ServiceError(
+                503, "STORAGE_UNAVAILABLE", "Script storage unavailable."
+            ) from exc
+        return Staged(version_id, directory, path, cell_map)
+
     def save_version(
         self,
         session: Session,
         script: Script,
         parsed: ParsedScript,
         number: int,
-        written: list[str],
+        staged: Staged,
         actor: Actor,
     ) -> ScriptVersion:
-        version_id = uuid4()
-        try:
-            directory, path, cell_map = self.storage.save(
-                Principal(script.tenant_id, script.owner_id),
-                script.id,
-                version_id,
-                parsed,
-            )
-        except OSError as exc:
-            raise ServiceError(
-                503, "STORAGE_UNAVAILABLE", "Script storage unavailable."
-            ) from exc
-        written.append(directory)
         version = ScriptVersion(
-            id=version_id,
+            id=staged.version_id,
             script_id=script.id,
             version_number=number,
             filename=parsed.filename,
-            original_path=path,
+            original_path=staged.original_path,
             sha256=parsed.sha256,
             code_hash=parsed.code_hash,
             size_bytes=len(parsed.raw),
-            cell_map=cell_map,
+            cell_map=staged.cell_map,
             cell_list=list(parsed.cell_list),
         )
         version.stamp_created(actor, database_now(session))
         session.add(version)
         session.flush()
+        staged.used = True
         return version
 
     def run_upload(
@@ -131,18 +148,22 @@ class ScriptService:
         operation: str,
         key: str,
         payload: object,
-        action: Callable[[Session, list[str]], MutationResult],
+        staged: Staged,
+        action: Callable[[Session], MutationResult],
     ) -> MutationResult:
-        """Idempotent write whose files are removed if it does not commit."""
-        written: list[str] = []
+        """Idempotent write; the staged files are removed unless a
+        committed version points at them (a replay or an existing
+        identical version leaves them unused)."""
+        committed = False
         try:
-            return self.idempotency.run(
-                owner, operation, key, payload, lambda s: action(s, written)
+            result = self.idempotency.run(
+                owner, operation, key, payload, action
             )
-        except BaseException:
-            for directory in written:
-                self.storage.discard(directory)
-            raise
+            committed = True
+            return result
+        finally:
+            if not (committed and staged.used):
+                self.storage.discard(staged.directory)
 
     def create_script(
         self,
@@ -152,10 +173,13 @@ class ScriptService:
         parsed: ParsedScript,
     ) -> MutationResult:
         display = name or PurePath(parsed.filename).stem or "script"
+        script_id = uuid4()
+        staged = self.stage(owner, script_id, parsed)
 
-        def action(session: Session, written: list[str]) -> MutationResult:
+        def action(session: Session) -> MutationResult:
+            staged.used = False  # the transaction may be retried
             script = Script(
-                id=uuid4(),
+                id=script_id,
                 tenant_id=owner.tenant,
                 owner_id=owner.user_id,
                 name=display,
@@ -165,7 +189,7 @@ class ScriptService:
             session.add(script)
             session.flush()
             version = self.save_version(
-                session, script, parsed, 1, written, owner.actor
+                session, script, parsed, 1, staged, owner.actor
             )
             return 201, script_view(script, version).model_dump(mode="json")
 
@@ -174,6 +198,7 @@ class ScriptService:
             "script:create",
             key,
             {"name": name, "type": parsed.type, "sha256": parsed.sha256},
+            staged,
             action,
         )
 
@@ -181,8 +206,13 @@ class ScriptService:
         self, owner: Principal, script_id: UUID, key: str, parsed: ParsedScript
     ) -> MutationResult:
         """`parsed` was parsed as this script's own type (see the API)."""
+        with self.sessions() as session:
+            found = owned_script(session, owner, script_id)
+            files_owner = Principal(found.tenant_id, found.owner_id)
+        staged = self.stage(files_owner, script_id, parsed)
 
-        def action(session: Session, written: list[str]) -> MutationResult:
+        def action(session: Session) -> MutationResult:
+            staged.used = False
             script = owned_script(session, owner, script_id, lock=True)
             existing = session.scalar(
                 select(ScriptVersion).where(
@@ -194,7 +224,7 @@ class ScriptService:
                 return 200, version_view(existing).model_dump(mode="json")
             number = script.latest_version_number + 1
             version = self.save_version(
-                session, script, parsed, number, written, owner.actor
+                session, script, parsed, number, staged, owner.actor
             )
             script.latest_version_number = number
             script.revision += 1
@@ -206,6 +236,7 @@ class ScriptService:
             f"script:version:{script_id}",
             key,
             {"sha256": parsed.sha256},
+            staged,
             action,
         )
 
@@ -363,7 +394,11 @@ class ScriptService:
         with self.sessions() as session:
             script = owned_script(session, owner, script_id)
             version = script_version(session, script_id, version_id)
-            data = self.storage.read(
-                version.original_path, version.sha256, version.size_bytes
+            kind = ScriptType(script.type)
+            stored = (
+                version.original_path,
+                version.sha256,
+                version.size_bytes,
             )
-            return data, ScriptType(script.type)
+        # Read with the connection back in the pool.
+        return self.storage.read(*stored), kind

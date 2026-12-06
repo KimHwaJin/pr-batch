@@ -218,7 +218,8 @@ Task 하나는 "짧은 claim 트랜잭션 → 커넥션 반납 → 원격 호출
 | Pod당 SQLAlchemy 풀 | `pool_size=2`, `max_overflow=4` (최대 6, 평소 유지 2) | API 요청 + 백그라운드 루프 4개(스케줄러 1, dispatcher 2, 보존 정리 1) |
 | Pod당 dispatcher 동시성 | 2 | 원격 호출 대기 중에는 커넥션 미사용. 처리량은 Executor 슬롯이 정하므로 늘려도 빨라지지 않음(부하 측정 결과) |
 | 레플리카 | 평소 1, 최대 2 | HPA 값 |
-| **pr-batch 전체 상한** | **12** (2 × 6), 평소 실사용 2~6 | DB role에 `CONNECTION LIMIT 12` 설정 권장 |
+| Pod당 `/readyz` 전용 연결 | 1 | 요청 풀이 차도 readiness가 기다리지 않도록 따로 둠 |
+| **pr-batch 전체 상한** | **22** (Pod당 7 × 롤링 배포 중 3 Pod + migration 1), 평소 실사용 3~7 | DB role에 `CONNECTION LIMIT 24` 설정 권장 |
 
 효율을 위한 장치:
 - 유휴 시 스케줄러는 "다음 예약 시각까지" 또는 최대 1초(`IDLE_MAX_SECONDS`)까지 잠들고, dispatcher는 다음 Task

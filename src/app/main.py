@@ -7,6 +7,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import anyio
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
@@ -19,7 +20,11 @@ from app.core.exceptions import ServiceError, register_exception_handlers
 from app.core.logging_setup import configure_logging
 from app.core.middleware import AuditWrites, RequestSizeLimit
 from app.db.migrate import upgrade_to_head
-from app.db.session import create_db_engine, create_sessions
+from app.db.session import (
+    create_db_engine,
+    create_probe_engine,
+    create_sessions,
+)
 from app.runtime.runtime import BackgroundRuntime, build_clients
 from app.services.runtime_catalog import RuntimeCatalog
 from app.storage.script_storage import ScriptStorage
@@ -49,12 +54,20 @@ class SchemaCheck:
         return revision not in self.known
 
 
+# Under the probes' timeoutSeconds (3) in deploy/k8s/deployment.yaml.
+READY_TIMEOUT_SECONDS = 2
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging()
     engine = create_db_engine(settings)
+    probe_engine = create_probe_engine(settings)
     sessions = create_sessions(engine)
     schema = SchemaCheck()
+    # Readiness gets its own thread and connection: a full request
+    # threadpool or DB pool must not make the probe time out.
+    probe_threads = anyio.CapacityLimiter(1)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -75,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if runtime is not None:
                 await run_in_threadpool(runtime.stop)
             engine.dispose()
+            probe_engine.dispose()
 
     docs = settings.docs_enabled
     app = FastAPI(
@@ -103,21 +117,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(AuditWrites)
     register_exception_handlers(app)
 
+    # async: no I/O, so it answers on the event loop even when every
+    # request thread is busy.
     @app.get("/healthz", include_in_schema=False)
-    def health() -> JSONResponse:
+    async def health() -> JSONResponse:
         runtime = app.state.runtime
         if runtime is not None and not runtime.healthy():
             return JSONResponse({"status": "stalled"}, status_code=503)
         return JSONResponse({"status": "ok"})
 
-    @app.get("/readyz", include_in_schema=False)
-    def readiness() -> dict[str, str]:
-        if not app.state.ready:
-            raise ServiceError(503, "NOT_READY", "Starting or stopping.")
-        with engine.connect() as connection:
-            revision = connection.scalar(
+    def schema_revision() -> str | None:
+        with probe_engine.connect() as connection:
+            return connection.scalar(
                 text("SELECT version_num FROM batch.alembic_version")
             )
+
+    @app.get("/readyz", include_in_schema=False)
+    async def readiness() -> dict[str, str]:
+        if not app.state.ready:
+            raise ServiceError(503, "NOT_READY", "Starting or stopping.")
+        try:
+            with anyio.fail_after(READY_TIMEOUT_SECONDS):
+                revision = await anyio.to_thread.run_sync(
+                    schema_revision,
+                    limiter=probe_threads,
+                    abandon_on_cancel=True,
+                )
+        except TimeoutError:
+            raise ServiceError(
+                503, "DATABASE_UNAVAILABLE", "Database check timed out."
+            ) from None
         if not schema.ready(revision):
             raise ServiceError(503, "MIGRATION_REQUIRED", "Apply migrations.")
         if not settings.storage_root.is_dir():

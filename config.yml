@@ -20,9 +20,14 @@ DOCS_ENABLED: true
 # Schema path, used only while DOCS_ENABLED is true; unset serves no docs.
 OPENAPI_URL: /openapi
 # Per pod: 4 background loops plus API requests share this pool.
-# Connection budget: (2 + 4) per pod x maxReplicas 2 = 12.
+# Connection budget: (2 + 4 + 1 /readyz) per pod x 3 pods during a
+# rollout (maxReplicas 2 + maxSurge 1) + 1 migration = 22; role limit 24.
 DB_POOL_SIZE: 2
 DB_MAX_OVERFLOW: 4
+# Server-side limits: no session waits forever on a query or lock.
+DB_STATEMENT_TIMEOUT_SECONDS: 30
+DB_LOCK_TIMEOUT_SECONDS: 10
+DB_IDLE_IN_TRANSACTION_SECONDS: 60
 # Kernels of the Executor BATCH pool that batches may choose.
 BATCH_RUNTIMES:
   - {type: JUPYTER, profile: default}

@@ -138,9 +138,10 @@ UPLOAD_CONCURRENCY: 2
 # ---------------------------------------------------------------------------
 # Pod는 기본 1개이고 CPU HPA로 최대 2개까지 늘어나며(deploy/k8s/hpa.yaml), PgBouncer
 # 없이 DB에 직접 연결합니다. 그래서 최대 연결 수는 다음과 같습니다.
-#   (DB_POOL_SIZE + DB_MAX_OVERFLOW) x maxReplicas = (2 + 4) x 2 = 12
-# 값을 늘리면 DB role의 CONNECTION LIMIT(현재 권장 12)도 함께 늘리세요. 2개로 늘어난
-# 상태에서 롤링 배포를 하면 maxSurge 때문에 잠시 3개가 뜰 수 있습니다.
+#   Pod당 (DB_POOL_SIZE + DB_MAX_OVERFLOW + /readyz 전용 1) = 7
+#   x 롤링 배포 중 최대 Pod 수 (maxReplicas 2 + maxSurge 1) = 21
+#   + 새 Pod의 migration 연결 1 = 22  → DB role의 CONNECTION LIMIT 권장 24
+# 값을 늘리면 CONNECTION LIMIT도 같은 식으로 다시 계산해 늘리세요.
 
 # Pod당 유지하는 연결 수(1~100).
 # 기본값: 2
@@ -151,6 +152,22 @@ DB_POOL_SIZE: 2
 # 기본값: 4
 # 예시: 3
 DB_MAX_OVERFLOW: 4
+
+# SQL 문장 하나의 최대 실행 시간(초, 1~3600). 넘으면 DB가 그 문장을 취소합니다.
+# 기본값: 30
+# 예시: 60
+DB_STATEMENT_TIMEOUT_SECONDS: 30
+
+# 행 잠금을 기다리는 최대 시간(초, 1~3600). 넘으면 그 문장이 실패하고, 백그라운드
+# 작업은 잠시 뒤 다시 시도합니다.
+# 기본값: 10
+# 예시: 5
+DB_LOCK_TIMEOUT_SECONDS: 10
+
+# 트랜잭션을 연 채 아무것도 하지 않는 최대 시간(초, 1~3600). 넘으면 DB가 연결을 끊습니다.
+# 기본값: 60
+# 예시: 120
+DB_IDLE_IN_TRANSACTION_SECONDS: 60
 
 # 시작할 때 advisory lock 아래 스키마를 자동 업그레이드할지 여부. 플랫폼이 Job과 init
 # 컨테이너를 허용하지 않아 첫 Pod가 수행합니다.

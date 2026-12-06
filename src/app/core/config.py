@@ -123,6 +123,10 @@ class Settings(BaseSettings):
     # Remote calls never hold a connection, so a small pool suffices.
     db_pool_size: int = Field(default=2, ge=1, le=100)
     db_max_overflow: int = Field(default=4, ge=0, le=100)
+    # Server-side limits so no session waits forever on a lock or query.
+    db_statement_timeout_seconds: int = Field(default=30, ge=1, le=3600)
+    db_lock_timeout_seconds: int = Field(default=10, ge=1, le=3600)
+    db_idle_in_transaction_seconds: int = Field(default=60, ge=1, le=3600)
     # Kubernetes allows neither Jobs nor init containers for this service:
     # the first pod upgrades the schema under a PostgreSQL advisory lock.
     db_auto_migrate: bool = True
