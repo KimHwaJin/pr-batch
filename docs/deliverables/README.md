@@ -1,14 +1,14 @@
 # batch 공식 산출물
 
-Table 정의서 기준: pr-batch `main` `e71019e` (2026-11-25), DB revision `0005_audit_client`. 작성일 2026-11-27. 테이블 9개, 컬럼 145개.
+기준: pr-batch `main` `baeabdb` (2026-12-14), DB revision `0005_audit_client`. 작성일 2026-12-15. 테이블 9개, 컬럼 145개.
 
-논리·물리 ERD v1.2 기준: pr-batch `main` `baeabdb` (2026-12-14), DB revision `0005_audit_client`. 작성일 2026-12-15. 스키마는 v1.1과 같고, 논리 ERD 설명에 2026-12-06 리뷰 수정의 동작 변경 3건을 반영했다.
+v1.2 (논리·물리 ERD, Table 정의서): 스키마는 v1.1과 같고, 논리 ERD와 Table 정의서 설명에 2026-12-06 리뷰 수정의 동작 변경 3건을 반영했다.
 
 | # | 산출물 | 파일 |
 | --- | --- | --- |
 | 4 | 논리 ERD | `pr-batch_논리ERD_v1.2.drawio` (원본), `.png`, `.pdf`, `.md`, `.pptx` |
 | 5 | 물리 ERD | `pr-batch_물리ERD_v1.2.drawio` (원본), `.png`, `.pdf`, `.md`, `.pptx` |
-| 6 | Table 정의서 | `pr-batch_Table정의서_v1.1.xlsx` (원본), `.pdf`, `.md`, `.pptx` |
+| 6 | Table 정의서 | `pr-batch_Table정의서_v1.2.xlsx` (원본), `.pdf`, `.md`, `.pptx` |
 | 7 | 사용자 매뉴얼 | `user-manual/` (`pr-batch_사용자매뉴얼_초안_v0.2.pptx`, `.pdf`, 그림 3종 `.drawio`/`.png`) |
 | 8 | 운영자 매뉴얼 | `operator-manual/` |
 
