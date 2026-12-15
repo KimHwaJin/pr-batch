@@ -1,6 +1,8 @@
 # batch Table 정의서
 
-스키마 `batch` · PostgreSQL · DB revision `0005_audit_client` · 기준 소스 pr-batch main `e71019e` (2026-11-25) · 작성 2026-11-27 · v1.1
+스키마 `batch` · PostgreSQL · DB revision `0005_audit_client` · 기준 소스 pr-batch main `baeabdb` (2026-12-14) · 작성 2026-12-15 · v1.2
+
+v1.2 변경 (2026-12-15): 테이블 구조 변경 없음. 리뷰 수정(2026-12-06)의 동작 변경 3건을 설명에 반영(같은 값의 배치 수정은 설정 이력·리비전을 늘리지 않음, SKIPPED 실행은 셀 단계 없음, last_error 64자로 잘라 저장). 기준 소스 갱신.
 
 | 항목 | 내용 |
 |---|---|
@@ -10,7 +12,7 @@
 | 테이블 수 | 9 |
 | 컬럼 수 | 145 |
 | DB revision | 0005_audit_client |
-| 기준 소스 | pr-batch main e71019e (2026-11-25) |
+| 기준 소스 | pr-batch main baeabdb (2026-12-14) |
 | Vector DB | 사용하지 않음 |
 
 ## 1. 테이블 목록
@@ -20,9 +22,9 @@
 | 1 | `scripts` | 스크립트 | 스크립트 | 사용자가 업로드한 스크립트(노트북). 이름·유형과 버전 목록의 주인 | soft delete (행은 남음) | 사용자 업로드 | 16 |
 | 2 | `script_versions` | 스크립트 버전 | 스크립트 | 업로드한 원본 파일 하나에 해당하는 버전. 만든 뒤 바뀌지 않음(불변) | 삭제 없음 | 업로드·새 버전 등록 | 16 |
 | 3 | `batches` | 배치 | 배치 | "이 스크립트 버전을 이 일정·정책으로 돌린다"는 등록. 일정·정책의 주인 | soft delete (행은 남음) | 사용자 등록 | 24 |
-| 4 | `batch_configs` | 배치 설정 이력 | 배치 | 배치 실행 설정(버전·런타임·일정·정책)의 불변 스냅샷. 설정이 바뀔 때마다 다음 번호로 추가 | 삭제 없음 | 배치 생성·설정 변경 | 13 |
+| 4 | `batch_configs` | 배치 설정 이력 | 배치 | 배치 실행 설정(버전·런타임·일정·정책)의 불변 스냅샷. 설정 값이 실제로 바뀔 때만 다음 번호로 추가(같은 값으로 수정하면 추가 안 함) | 삭제 없음 | 배치 생성·설정 변경 | 13 |
 | 5 | `batch_runs` | 실행 이력 | 실행 | 배치의 실행 1회(Run). 접수 당시 설정과 executor 실행 결과 참조를 보존 | 삭제 없음 (영구 보존) | 예약·수동 실행마다 1행 | 36 |
-| 6 | `run_step_bindings` | 실행 셀 단계 | 실행 | Run 안의 코드 셀 1개와 executor step의 연결, 셀 결과 참조 | 삭제 없음 (영구 보존) | Run당 코드 셀 수(최대 100) | 7 |
+| 6 | `run_step_bindings` | 실행 셀 단계 | 실행 | Run 안의 코드 셀 1개와 executor step의 연결, 셀 결과 참조. SKIPPED 실행에는 만들지 않음 | 삭제 없음 (영구 보존) | Run당 코드 셀 수(최대 100) | 7 |
 | 7 | `skipped_windows` | 생략 회차 기록 | 배치 | 실행하지 않고 넘긴 예약 구간. 구간과 건수 한 행으로 압축 | 삭제 없음 | 생략 발생 시 | 13 |
 | 8 | `tasks` | 내부 작업 큐 | 내부 처리 | Run을 진행시키는 외부(executor) 호출 1건. 사용자에게 노출하지 않음 | DONE 후 30일 뒤 삭제 | Run당 3개 이상(제출·상태 조회·결과 수집, 취소 시 추가) | 12 |
 | 9 | `idempotency_records` | 멱등성 기록 | 내부 처리 | 같은 Idempotency-Key로 재전송된 쓰기 요청에 첫 응답을 그대로 돌려주기 위한 기록 | 생성 후 7일 뒤 삭제 | 쓰기 요청마다 | 8 |
@@ -166,7 +168,7 @@ NULL의 N은 NOT NULL, Y는 NULL 허용이다. 키의 PK는 기본키, FK는 외
 | 4 | `name` | 배치명 | VARCHAR(255) | N |  |  | 표시 이름 |
 | 5 | `enabled` | 활성 여부 | BOOLEAN | N |  |  | 예약 실행 활성 여부. 등록 직후는 false |
 | 6 | `next_run_at` | 다음 예약 시각 | TIMESTAMPTZ | Y |  |  | 다음 예약 회차 시각. 비활성이면 반드시 NULL |
-| 7 | `revision` | 리비전 | INTEGER | N |  |  | 낙관적 잠금 번호(1 이상). 수정 API의 If-Match와 비교 |
+| 7 | `revision` | 리비전 | INTEGER | N |  |  | 낙관적 잠금 번호(1 이상). 수정 API의 If-Match와 비교. 같은 값으로 수정하면 올리지 않음 |
 | 8 | `schedule_failures` | 예약 접수 실패 횟수 | INTEGER | N |  | `0` | next_run_at 회차의 예약 접수 실패 횟수 |
 | 9 | `schedule_retry_at` | 예약 접수 재시도 시각 | TIMESTAMPTZ | Y |  |  | 이 시각까지 스케줄러가 배치를 건너뜀 |
 | 10 | `config_number` | 현재 설정 번호 | INTEGER | N |  |  | 현재 적용 중인 설정(batch_configs.number) |
@@ -210,7 +212,7 @@ NULL의 N은 NOT NULL, Y는 NULL 허용이다. 키의 PK는 기본키, FK는 외
 | 테이블 ID | `batch.batch_configs` |
 | 테이블명 | 배치 설정 이력 |
 | 주제 영역 | 배치 |
-| 설명 | 배치 실행 설정(버전·런타임·일정·정책)의 불변 스냅샷. 설정이 바뀔 때마다 다음 번호로 추가 |
+| 설명 | 배치 실행 설정(버전·런타임·일정·정책)의 불변 스냅샷. 설정 값이 실제로 바뀔 때만 다음 번호로 추가(같은 값으로 수정하면 추가 안 함) |
 | 삭제·보존 | 삭제 없음 |
 | 증가 요인 | 배치 생성·설정 변경 |
 | 기본키 | batch_id, number |
@@ -290,7 +292,7 @@ NULL의 N은 NOT NULL, Y는 NULL 허용이다. 키의 PK는 기본키, FK는 외
 | 22 | `artifacts` | 산출물 목록 | JSONB | N |  |  | executor artifact 목록(응답 그대로). 기본 [] |
 | 23 | `attempts` | 시도 목록 | JSONB | N |  |  | executor 시도 목록(응답 그대로). 기본 [] |
 | 24 | `retry_info` | 재시도 정보 | JSONB | Y |  |  | executor 재시도 정보(응답 그대로) |
-| 25 | `last_error` | 마지막 오류 | VARCHAR(64) | Y |  |  | 진행 중 마지막 통신·계약 오류 코드 |
+| 25 | `last_error` | 마지막 오류 | VARCHAR(64) | Y |  |  | 진행 중 마지막 통신·계약 오류 코드. 64자를 넘으면 앞 64자만 저장 |
 | 26 | `submitted_at` | 제출 일시 | TIMESTAMPTZ | Y |  |  | executor에 제출한 시각 |
 | 27 | `started_at` | 실행 시작 일시 | TIMESTAMPTZ | Y |  |  | executor가 보고한 실행 시작 시각 |
 | 28 | `finished_at` | 실행 종료 일시 | TIMESTAMPTZ | Y |  |  | executor가 보고한 실행 종료 시각 |
@@ -331,7 +333,7 @@ NULL의 N은 NOT NULL, Y는 NULL 허용이다. 키의 PK는 기본키, FK는 외
 | 테이블 ID | `batch.run_step_bindings` |
 | 테이블명 | 실행 셀 단계 |
 | 주제 영역 | 실행 |
-| 설명 | Run 안의 코드 셀 1개와 executor step의 연결, 셀 결과 참조 |
+| 설명 | Run 안의 코드 셀 1개와 executor step의 연결, 셀 결과 참조. SKIPPED 실행에는 만들지 않음 |
 | 삭제·보존 | 삭제 없음 (영구 보존) |
 | 증가 요인 | Run당 코드 셀 수(최대 100) |
 | 기본키 | run_id, sequence |
@@ -432,7 +434,7 @@ NULL의 N은 NOT NULL, Y는 NULL 허용이다. 키의 PK는 기본키, FK는 외
 | 7 | `attempts` | 연속 시도 횟수 | INTEGER | N |  |  | 연속 시도 횟수. 성공 시 0 |
 | 8 | `lease_token` | lease 토큰 | UUID | Y |  |  | 현재 처리 중인 worker의 토큰. 늦게 끝난 옛 worker의 반영을 차단 |
 | 9 | `lease_until` | lease 만료 시각 | TIMESTAMPTZ | Y |  |  | 지나면 다른 인스턴스가 가져감 |
-| 10 | `last_error` | 마지막 오류 | VARCHAR(64) | Y |  |  | 마지막 오류 코드 |
+| 10 | `last_error` | 마지막 오류 | VARCHAR(64) | Y |  |  | 마지막 오류 코드. 64자를 넘으면 앞 64자만 저장 |
 | 11 | `failing_since` | 연속 실패 시작 시각 | TIMESTAMPTZ | Y |  |  | 마지막 성공 이후 첫 실패 시각. 포기 판단 기준 |
 | 12 | `created_at` | 생성 일시 | TIMESTAMPTZ | N |  |  | Task 생성 시각 |
 
