@@ -1,6 +1,6 @@
 # pr-batch 인수인계서
 
-기준: 저장소 `KimHwaJin/pr-batch` `main` `5b22e55`(2026-12-06), 스키마 리비전 `0005_audit_client`. 열린 PR은 없다(지금은 PR 없이 로컬 머지로 작업한다).
+기준: 저장소 `KimHwaJin/pr-batch` `main` `f531b2f`(2026-12-15), 스키마 리비전 `0005_audit_client`. 열린 PR은 없다(지금은 PR 없이 로컬 머지로 작업한다).
 
 파일 경로는 모두 저장소 루트 기준 전체 경로다(이름만 있는 `config.yml` 등은 루트 파일).
 
@@ -67,7 +67,7 @@ Python 3.12, FastAPI + Uvicorn, SQLAlchemy 2(동기, psycopg 3), Alembic, httpx2
 | `scripts/` | 로컬 Docker용 스모크, 부하, 다중 인스턴스 확인 |
 | `deploy/k8s/` | Deployment, Service, HPA, PDB |
 | `docs/` | 주제별 상세 문서. 이 묶음과 다르면 코드와 이 묶음이 기준 |
-| `docs/deliverables/` | 공식 산출물(테이블 정의서, ERD, 사용자·운영자 매뉴얼) |
+| `docs/deliverables/` | 공식 산출물(테이블 정의서·논리 ERD·물리 ERD v1.2, 사용자·운영자 매뉴얼) |
 | `config.yml`, `config.{dev,stg,prd}.yml` | 설정. 이미지에 함께 들어간다 |
 | `config.example.yml` | 설정 키와 한국어 설명. 서비스는 읽지 않는다 |
 
@@ -100,6 +100,8 @@ Python 3.12, FastAPI + Uvicorn, SQLAlchemy 2(동기, psycopg 3), Alembic, httpx2
 | 오류 응답 | 예상하지 못한 오류도 공통 형식과 `error_id`로, DB 오류의 테이블·컬럼 이름은 로그에만 |
 | API | 값이 같은 배치 수정은 새 설정을 만들지 않음, 생략된 Run에는 Step 행을 만들지 않음, OpenAPI 경로를 `/openapi`로 |
 | 운영 | API 문서 화면 기본 꺼짐, DB 역할 연결 한도 권장값 24 |
+
+2026-12-06 이후 `main`의 코드, 스키마, 설정은 바뀌지 않았다. 2026-12-15에 공식 산출물(테이블 정의서와 논리·물리 ERD)을 v1.2로 맞췄다.
 
 전체 이력은 저장소 `git log`.
 
