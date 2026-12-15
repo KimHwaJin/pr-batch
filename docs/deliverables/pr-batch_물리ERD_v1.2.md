@@ -1,6 +1,8 @@
 # batch 물리 ERD
 
-스키마 `batch` · PostgreSQL · DB revision `0005_audit_client` · 기준 소스 pr-batch main `e71019e` (2026-11-25) · 작성 2026-11-27 · v1.1
+스키마 `batch` · PostgreSQL · DB revision `0005_audit_client` · 기준 소스 pr-batch main `baeabdb` (2026-12-14) · 작성 2026-12-15 · v1.2
+
+v1.2 변경 (2026-12-15): 테이블·컬럼·타입·키·제약·인덱스는 v1.1과 같다(DB revision 그대로). 기준 소스와 작성일만 바꿨다. 동작 설명의 변경은 논리 ERD v1.2에 적었다.
 
 테이블 9개, 컬럼 145개를 모두 적었다.
 
@@ -185,7 +187,7 @@ erDiagram
     }
 ```
 
-같은 내용을 draw.io로 그린 원본은 `pr-batch_물리ERD_v1.1.drawio`다.
+같은 내용을 draw.io로 그린 원본은 `pr-batch_물리ERD_v1.2.drawio`다.
 
 ## 2. 테이블 목록
 
