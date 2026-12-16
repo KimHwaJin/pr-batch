@@ -1,4 +1,4 @@
-# pr-batch 인수인계서
+# batch 인수인계서
 
 기준: 스키마 리비전 `0005_audit_client`.
 
@@ -8,34 +8,33 @@
 
 | 문서 | 내용 |
 |---|---|
-| [01. 소스코드 설명서](01-소스코드-설명서.md) | **코드 리뷰용.** 소스 구조, 계층, 모듈 사전, 실행 흐름, 백그라운드 런타임, HTTP API와 오류 코드, 불변식, 기능 추가 가이드, 테스트와 알려진 약점 |
+| [01. 소스코드 설명서](01-소스코드-설명서.md) | **코드 리뷰용.** 소스 구조, 계층, 모듈 사전, 실행 흐름, 백그라운드 런타임, HTTP API와 오류 코드, 불변식, 기능 추가 가이드, 알려진 약점 |
 | [02. DB 설계서와 ERD](02-DB-설계서.md) | 논리·물리 설계, ERD, 상태와 전이, 잠금과 연결, 마이그레이션 이력, 보존, 공유 스토리지 구조, 테이블별 정의 |
 | [03. 운영자 가이드](03-운영자-가이드.md) | 부하 지점, 스케일·재시작 동작, 장애 진단, 로그 검색어, 진단 SQL, 운영 작업, 하면 안 되는 일, 데이터 정리 |
 | [04. 유지보수 가이드](04-유지보수-가이드.md) | 작업 규칙, 변경 체크리스트, 같이 고칠 문서, 반영 전후 확인, 의존성 갱신, 정기 점검, 남은 일 |
 | [05. SDD 소프트웨어 설계서](05-SDD-소프트웨어-설계서.md) | 목적·범위, 시스템 맥락, 요구사항과 제약, 논리·프로세스·데이터 뷰, 동적 설계, 인터페이스, 품질 속성, 추적표 |
-| [06. ADR 아키텍처 결정 기록](06-ADR-아키텍처-결정-기록.md) | 결정 18건(맥락, 결정, 대안, 결과, 근거)과 유보된 결정 |
 
-처음 보는 사람은 이 문서 → 05 SDD → 01 → 06 순서로, 운영자는 03 → 04 순서로 읽으면 된다.
+처음 보는 사람은 이 문서 → 05 SDD → 01 → 02 순서로, 운영자는 03 → 04 순서로 읽으면 된다.
 
 ## 1. 서비스 정의
 
-pr-batch는 사용자가 올린 Jupyter 노트북을 정해진 일정이나 수동 요청에 따라 **Executor에서 실행**하고, 그 이력을 보관하는 서비스다.
+batch는 사용자가 올린 Jupyter 노트북을 정해진 일정이나 수동 요청에 따라 **Executor에서 실행**하고, 그 이력을 보관하는 서비스다.
 
 - 노트북(스크립트)을 올리면 버전으로 보존하고, 배치는 그중 한 버전을 커널, 일정, 정책과 함께 등록한 것이다.
 - 예약 회차나 수동 요청은 Run 하나로 접수한다. 접수는 DB에만 쓰고, 같은 프로세스의 백그라운드가 Executor에 제출한 뒤 끝날 때까지 상태를 조회한다.
-- 코드 셀 하나가 Executor Step 하나다. 결과 파일은 Executor에 있고 pr-batch는 참조만 저장한다.
+- 코드 셀 하나가 Executor Step 하나다. 결과 파일은 Executor에 있고 batch는 참조만 저장한다.
 
-하지 않는 일: 노트북 실행(Executor), 최종 사용자 인증(호출 서비스가 넘긴 `X-User-Id`를 신뢰), 결과 리포트(pr-agentic-service), 결과 파일 전달, 실패한 실행의 자동 재실행, 알림, 실행 이력 자동 삭제.
+하지 않는 일: 노트북 실행(Executor), 최종 사용자 인증(호출 서비스가 넘긴 `X-User-Id`를 신뢰), 결과 리포트(gaia-api-service), 결과 파일 전달, 실패한 실행의 자동 재실행, 알림, 실행 이력 자동 삭제.
 
-실행 환경: 프로세스 하나가 API와 백그라운드를 모두 돌리고, 여러 Pod가 떠도 DB로만 조율한다([ADR-001](06-ADR-아키텍처-결정-기록.md#adr-001), [ADR-002](06-ADR-아키텍처-결정-기록.md#adr-002)). 환경은 dev와 prd 두 개이고 stg는 설정 파일만 있다.
+실행 환경: 프로세스 하나가 API와 백그라운드를 모두 돌리고, 여러 Pod가 떠도 DB로만 조율한다. 환경은 dev와 prd 두 개이고 stg는 설정 파일만 있다.
 
 ## 2. 시스템 구성
 
 ```mermaid
 flowchart LR
-  U[prj_re] --> A[pr-agentic-service]
+  U[prj_re] --> A[gaia-api-service]
   A -- REST --> API
-  subgraph P["pr-batch Pod: API + 백그라운드 한 프로세스"]
+  subgraph P["batch Pod: API + 백그라운드 한 프로세스"]
     API[HTTP API] --> DB[(PostgreSQL)]
     S[스케줄러] --> DB
     T[Task 처리기] --> DB
@@ -51,7 +50,7 @@ flowchart LR
 | PostgreSQL | 유일한 상태 원본. Pod 사이 조율(행 잠금, 임대)도 여기서 한다 | API 503, 예약과 처리 중단. `/readyz` 실패. Pod는 재시작되지 않고 DB가 돌아오면 이어서 처리한다 |
 | Executor | 노트북 실행 | 등록과 조회는 정상. 접수된 실행은 재시도하며 기다리고, 24시간 넘게 실패하면 포기(`ABANDONED`)한다. `/readyz`는 정상이라 로그와 SQL로 확인해야 한다 |
 | 공유 PV (`STORAGE_ROOT`) | 노트북 원본과 셀 파일. Executor와 같은 볼륨을 같은 폴더로 마운트 | 업로드와 원본 다운로드 실패. 폴더가 안 보이면 `/readyz` 실패 |
-| pr-agentic-service | 주 호출자. 사용자 확인과 리포트 작성 | 새 등록과 조회만 멈춘다. 켜져 있는 예약은 계속 돈다 |
+| gaia-api-service | 주 호출자. 사용자 확인과 리포트 작성 | 새 등록과 조회만 멈춘다. 켜져 있는 예약은 계속 돈다 |
 
 ## 3. 기술 스택
 
@@ -63,13 +62,12 @@ Python 3.12, FastAPI + Uvicorn, SQLAlchemy 2(동기, psycopg 3), Alembic, httpx2
 |---|---|
 | `src/app/` | 서비스 코드 (61개 파일, 약 7,300줄) |
 | `migrations/versions/` | Alembic 리비전 `0001_initial`~`0005_audit_client` |
-| `tests/` | 테스트 11개 파일, 301개 |
 | `docs/` | 주제별 상세 문서. 이 묶음과 다르면 코드와 이 묶음이 기준 |
 | `docs/deliverables/` | 공식 산출물(테이블 정의서·논리 ERD·물리 ERD v1.2, 사용자·운영자 매뉴얼) |
 | `config.yml`, `config.{dev,stg,prd}.yml` | 공통 설정과 환경별 설정 |
 | `config.example.yml` | 설정 키와 한국어 설명. 서비스는 읽지 않는다 |
 
-- 코드를 바꾸면 정적 검사, 테스트, `uv run --locked alembic check`를 돌린다. 상세는 [04 문서 2장](04-유지보수-가이드.md#2-변경-체크리스트).
+- 코드를 바꾸면 정적 검사와 `uv run --locked alembic check`를 돌린다. 상세는 [04 문서 2장](04-유지보수-가이드.md#2-변경-체크리스트).
 - 스키마 변경은 확장 후 축소(expand, then contract) 원칙. 컬럼 삭제·이름 변경은 코드가 그 컬럼을 안 쓰게 된 **다음 배포**에 한다. 버전 교체 중 구·신 Pod가 같은 스키마를 쓰기 때문이다.
 
 ## 5. 비밀값
@@ -79,16 +77,16 @@ Python 3.12, FastAPI + Uvicorn, SQLAlchemy 2(동기, psycopg 3), Alembic, httpx2
 | 키 | 용도 | 주의 |
 |---|---|---|
 | `DATABASE_URL` | PostgreSQL 접속(계정 비밀번호 포함) | |
-| `EXECUTOR_API_KEY` | pr-batch가 Executor를 부를 때 쓰는 키 원문 | Executor에는 해시가 `batch`라는 이름으로 등록되어 있다. 맞지 않으면 실행이 모두 `SUBMIT_REJECTED` |
+| `EXECUTOR_API_KEY` | batch가 Executor를 부를 때 쓰는 키 원문 | Executor에는 해시가 `batch`라는 이름으로 등록되어 있다. 맞지 않으면 실행이 모두 `SUBMIT_REJECTED` |
 | `AUTH_CLIENTS[].key_sha256` | 호출자 API 키의 SHA-256 | 원문은 호출 서비스에만 있다. 교체 중에는 신·구 해시를 함께 둔다 |
 
-설정의 호출자: `pr-agentic-service`(relay로 모든 tenant 대리, admin). Executor 쪽 문서와 설정에서는 같은 서비스를 `gaia-api-service`라고 부른다.
+설정의 호출자: `gaia-api-service`(relay로 모든 tenant 대리, admin).
 
 ## 6. 현재 상태와 남은 일
 
 ### 6.1 열린 항목
 
-최종 검토에서 나온 항목 중 M5, M6, M8이 열려 있다. 모두 Executor나 pr-agentic-service와 계약을 정해야 한다([04 문서 8장](04-유지보수-가이드.md#8-남은-일과-기술-부채)).
+최종 검토에서 나온 항목 중 M5, M6, M8이 열려 있다. 모두 Executor나 gaia-api-service와 계약을 정해야 한다([04 문서 8장](04-유지보수-가이드.md#8-남은-일과-기술-부채)).
 
 ### 6.2 알려진 한계
 
@@ -99,7 +97,7 @@ Python 3.12, FastAPI + Uvicorn, SQLAlchemy 2(동기, psycopg 3), Alembic, httpx2
 | 자동 재실행 없음 | 실패한 실행은 사용자가 수동으로 다시 돌린다 |
 | 런타임 목록 수동 관리 | `BATCH_RUNTIMES`와 Executor의 커널 목록을 사람이 맞춘다 |
 | 종료 감지 지연 | Executor를 최대 60초 간격으로 조회하므로 완료가 그만큼 늦게 보인다 |
-| 통합 시나리오 미실행 | `docs/integration-test/scenarios.md`를 실제 환경에서 돌린 기록이 없다. 에이전트 게이트웨이를 거치면 응답 헤더와 오류 형식이 달라지는 문제도 같은 문서의 "게이트웨이가 바꾸는 응답"에 적혀 있다 |
+| 게이트웨이를 거친 응답 | 에이전트 게이트웨이를 거치면 일부 응답 헤더가 빠지고, 대기열 초과 409의 본문 형식과 `Location` 경로가 batch를 직접 부를 때와 다르다 |
 
 ### 6.3 참고 기록
 
@@ -111,7 +109,7 @@ Python 3.12, FastAPI + Uvicorn, SQLAlchemy 2(동기, psycopg 3), Alembic, httpx2
 
 ### 6.4 인수 체크리스트
 
-- [ ] 정적 검사와 테스트 통과(DB 테스트까지, 04 문서 2.1절)
+- [ ] 의존성 설치와 정적 검사 통과(04 문서 2.1절)
 - [ ] 로컬에서 서비스를 띄워 `/readyz` 확인(04 문서 2.4절)
 - [ ] 01 문서 4장의 흐름(업로드, 예약 접수, 실행)을 코드에서 따라가 보기
 - [ ] dev에서 배치 하나를 등록하고 켜서 예약 실행이 `COMPLETED`까지 가는 것 확인
@@ -124,9 +122,9 @@ Python 3.12, FastAPI + Uvicorn, SQLAlchemy 2(동기, psycopg 3), Alembic, httpx2
 
 ## 7. 담당
 
-운영자 한 사람이 pr-batch와 연동 서비스(Executor, pr-agentic-service, prj_re)를 함께 맡는다. 전담 DBA는 없다.
+운영자 한 사람이 batch와 연동 서비스(Executor, gaia-api-service, prj_re)를 함께 맡는다. 전담 DBA는 없다.
 
 | 영역 | 담당 | 연락처 |
 |---|---|---|
-| pr-batch와 연동 서비스 | (작성 필요) | |
+| batch와 연동 서비스 | (작성 필요) | |
 | PostgreSQL, 공유 PV, 배포 플랫폼 | (작성 필요) | |
