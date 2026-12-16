@@ -2,11 +2,11 @@
 
 | 항목 | 값 |
 |---|---|
-| 대상 | pr-batch 서비스 (`KimHwaJin/pr-batch`) |
-| 기준 | `main` `f531b2f` (2026-12-15), 스키마 `0005_audit_client` |
+| 대상 | pr-batch 서비스 |
+| 기준 | 스키마 `0005_audit_client` |
 | 관련 문서 | [01 소스코드 설명서](01-소스코드-설명서.md), [02 DB 설계서](02-DB-설계서.md), [03 운영자 가이드](03-운영자-가이드.md), [04 유지보수 가이드](04-유지보수-가이드.md), [06 ADR](06-ADR-아키텍처-결정-기록.md) |
 
-파일 경로는 모두 저장소 루트 기준 전체 경로다(이름만 있는 `config.yml` 등은 루트 파일).
+파일 경로는 모두 프로젝트 루트 기준 전체 경로다(이름만 있는 `config.yml` 등은 루트 파일).
 
 이 문서는 "무엇을, 왜 이런 구조로 만들었나"를 한곳에 모은 설계서다. 파일 단위 설명은 01, 테이블 단위는 02, 결정의 근거와 대안은 06에 있고 여기서는 겹치지 않게 연결만 한다.
 
@@ -60,7 +60,7 @@ pr-batch는 사용자가 올린 Jupyter 노트북을 정해진 일정이나 수�
 ```mermaid
 flowchart LR
   U["분석 시스템 prj_re 사용자"] --> A[pr-agentic-service]
-  A -- "REST: API 키 + X-User-Id" --> B["pr-batch Pod 1~2개"]
+  A -- "REST: API 키 + X-User-Id" --> B["pr-batch"]
   B -- "상태, 조율" --> DB[(PostgreSQL 스키마 batch)]
   B -- "노트북 원본, 셀 파일 쓰기" --> PV[(공유 PV STORAGE_ROOT)]
   B -- "REST: 제출, 조회, 결과, 취소" --> E[Executor]
@@ -71,11 +71,11 @@ flowchart LR
 | 외부 요소 | 관계 | 계약 |
 |---|---|---|
 | pr-agentic-service | 주 호출자. 사용자를 대신해 등록, 조회, 실행을 요청한다. relay와 admin 권한 | `docs/api/`, `docs/client-auth.md` |
-| Executor | 실행을 맡긴다. pr-batch가 호출하고 상태를 조회한다 | Executor 저장소의 `dev_docs/executor-api.md`. pr-batch가 읽는 필드는 `src/app/integrations/executor/contracts.py` |
+| Executor | 실행을 맡긴다. pr-batch가 호출하고 상태를 조회한다 | Executor API 명세. pr-batch가 읽는 필드는 `src/app/integrations/executor/contracts.py` |
 | PostgreSQL | 유일한 상태 원본이자 Pod 간 조율 수단 | 02 문서 |
 | 공유 PV | pr-batch가 쓴 셀 파일을 Executor가 같은 상대경로로 읽는다 | 02 문서 [6장](02-DB-설계서.md#6-공유-스토리지-구조) |
 
-Executor 저장소의 문서와 설정에서는 pr-agentic-service를 `gaia-api-service`, pr-batch를 `batch`라고 부른다. 같은 서비스다. 이 저장소의 설정(`AUTH_CLIENTS`)은 아직 `pr-agentic-service`를 쓴다.
+Executor 쪽 문서와 설정에서는 pr-agentic-service를 `gaia-api-service`, pr-batch를 `batch`라고 부른다. 같은 서비스다. pr-batch의 설정(`AUTH_CLIENTS`)은 `pr-agentic-service`를 쓴다.
 
 ## 3. 요구사항과 제약
 
@@ -104,13 +104,13 @@ F-8, F-9, F-10, F-12는 인터뷰 문서에 없고 구현하면서 더한 것이
 
 | ID | 요구·제약 | 설계 대응 |
 |---|---|---|
-| N-1 | **저장소 하나에 Deployment 하나, Pod에 컨테이너 하나.** 사이드카, init container 불가 | 한 프로세스에 API와 백그라운드 런타임([ADR-001](06-ADR-아키텍처-결정-기록.md#adr-001)), 기동 시 마이그레이션([ADR-006](06-ADR-아키텍처-결정-기록.md#adr-006)) |
-| N-2 | **CPU 기반 HPA 강제.** Pod 수가 예고 없이 바뀐다 | 모든 Pod가 같은 일을 하고 DB로만 조율한다([ADR-002](06-ADR-아키텍처-결정-기록.md#adr-002)) |
-| N-3 | ConfigMap과 Secret이 없다 | 설정을 이미지에 넣고 호출자 키는 해시만 둔다([ADR-010](06-ADR-아키텍처-결정-기록.md#adr-010)) |
+| N-1 | **서비스를 프로세스 하나로 운영한다.** 워커나 스케줄러를 따로 띄울 수 없다 | 한 프로세스에 API와 백그라운드 런타임([ADR-001](06-ADR-아키텍처-결정-기록.md#adr-001)), 기동 시 마이그레이션([ADR-006](06-ADR-아키텍처-결정-기록.md#adr-006)) |
+| N-2 | **Pod 수가 부하에 따라 예고 없이 바뀐다** | 모든 Pod가 같은 일을 하고 DB로만 조율한다([ADR-002](06-ADR-아키텍처-결정-기록.md#adr-002)) |
+| N-3 | 설정과 비밀값을 앱 밖에서 주입하는 수단이 없다 | 설정 파일을 앱과 함께 배포하고 호출자 키는 해시만 둔다([ADR-010](06-ADR-아키텍처-결정-기록.md#adr-010)) |
 | N-4 | Pod가 죽어도 회차나 실행이 빠지거나 중복되면 안 된다 | 행 잠금, 유니크 제약, outbox, 임대, 멱등 키([ADR-003](06-ADR-아키텍처-결정-기록.md#adr-003)) |
 | N-5 | DB 연결이 넉넉하지 않다 | Pod당 최대 7, 원격 호출 중 연결 미보유([ADR-012](06-ADR-아키텍처-결정-기록.md#adr-012)) |
 | N-6 | Executor가 멈춰도 pr-batch의 등록과 조회는 돼야 한다 | 접수는 DB에만 쓰고 호출은 백그라운드로, readiness에서 Executor 제외 |
-| N-7 | 초기 사용자 100~200명. 배치 수와 실행량은 정해지지 않음 | Pod 1개 기본, 최대 2개 |
+| N-7 | 초기 사용자 100~200명. 배치 수와 실행량은 정해지지 않음 | 작게 시작하고, 필요하면 Pod 수와 `TASK_CONCURRENCY`로 늘린다 |
 | N-8 | 공유 환경에서 API 문서 화면을 열지 않는다 | `DOCS_ENABLED` 기본 false |
 | N-9 | 사내 로거(HCP)는 메시지만 출력한다 | 값을 메시지 안에 `key=value`로 남긴다 |
 
@@ -132,7 +132,7 @@ F-8, F-9, F-10, F-12는 인터뷰 문서에 없고 구현하면서 더한 것이
 
 ### 4.2 프로세스(동시성) 뷰
 
-Pod 하나 = 컨테이너 하나 = 프로세스 하나다.
+Pod 하나에 프로세스 하나다.
 
 | 실행 주체 | 개수 | 하는 일 |
 |---|---|---|
@@ -154,34 +154,7 @@ Pod 사이에는 통신이 없다.
 | Executor 실행 중복 막기 | Run마다 고정된 멱등 키 |
 | 마이그레이션 한 번만 | PostgreSQL advisory lock |
 
-### 4.3 배포 뷰
-
-```mermaid
-flowchart TB
-  subgraph k8s["사내 SaaS k8s"]
-    S["Service pr-batch :8000"]
-    subgraph D["Deployment pr-batch, HPA 1~2 (CPU 70%)"]
-      P1["Pod: 컨테이너 1개<br/>requests 500m, 256Mi<br/>limits 1500m, 512Mi"]
-      P2["Pod (부하 때)"]
-    end
-    EX["Service executor :8000"]
-  end
-  S --> P1
-  S --> P2
-  P1 --> PG[(PostgreSQL)]
-  P2 --> PG
-  P1 --> PVC[("공유 PVC RWX, /mnt/data")]
-  P2 --> PVC
-  P1 --> EX
-  P2 --> EX
-```
-
-- UID·GID 1000, 읽기 전용 루트 파일시스템, capability 모두 제거. `/tmp`만 emptyDir.
-- 롤링 배포 `maxSurge` 1, `maxUnavailable` 0. `terminationGracePeriodSeconds` 60 = `preStop` 5초 + 루프 종료 최대 40초 + 여유.
-- startup probe `/readyz` 5초 × 60회, readiness `/readyz` 10초 × 3회, liveness `/healthz` 20초 × 3회. 제한 시간은 모두 3초.
-- 매니페스트는 `deploy/k8s/`에 있다. 플랫폼에 맞게 바꾸는 값은 04 문서 [4.2절](04-유지보수-가이드.md#42-배포-전-확인).
-
-### 4.4 데이터 뷰
+### 4.3 데이터 뷰
 
 | 저장소 | 담는 것 | 쓰는 쪽 | 원칙 |
 |---|---|---|---|
@@ -216,7 +189,7 @@ ERD와 테이블 정의는 [02 문서](02-DB-설계서.md).
 | Pod 강제 종료 | 임대 90초 만료 → 다른 루프가 같은 멱등 키로 이어서 처리 | 01 문서 5.2 |
 | Executor 장애 | backoff 재시도 → 24시간 넘으면 포기하고 자리 반납 | 01 문서 5.3 |
 | 서비스 중단 뒤 복구 | 유예 안이면 정상 접수, 넘었으면 misfire 정책 | 03 문서 3장 |
-| 롤링 배포 | 새 Pod가 마이그레이션 → ready → 옛 Pod 종료 | 04 문서 4.3 |
+| 버전 교체 | 새 Pod가 마이그레이션 → ready → 옛 Pod 종료 | 02 문서 4장, 04 문서 4장 |
 
 ## 6. 인터페이스 설계
 
@@ -254,11 +227,11 @@ REST `/api/v1`, 24개. 목록과 헤더 규칙은 [01 문서 6장](01-소스코�
 | 재현성 | 과거 실행의 코드와 설정을 알 수 있다 | 불변 버전과 설정, Run의 `snapshot` |
 | 자원 상한 | 메모리와 DB 연결이 부하에 따라 끝없이 늘지 않는다 | 업로드 크기와 동시 수 제한, 값 단위 노트북 해석, 풀 상한, DB 타임아웃 |
 | 보안 | 키 원문을 저장하거나 로그에 남기지 않는다 | SHA-256 해시, 로그 가리기, 본문을 남기지 않는 감사 로그. 단, pr-batch가 쓰는 Executor 키와 DB 비밀번호는 설정 파일에 원문으로 들어간다 |
-| 배포 안전성 | 롤링 배포와 이미지 롤백이 된다 | 하위 호환 마이그레이션, 모르는 리비전 허용 |
+| 교체 안전성 | 무중단으로 버전을 바꾸고 되돌릴 수 있다 | 하위 호환 마이그레이션, 모르는 리비전 허용 |
 
 확인한 것:
 
-- 자동 테스트 301개(기준 커밋에서 모두 통과, PostgreSQL 16과 17). 모델과 마이그레이션 일치(`alembic check`).
+- 자동 테스트 301개 통과(PostgreSQL 16과 17). 모델과 마이그레이션 일치(`alembic check`).
 - 2026-10-13 로컬에서 인스턴스 3개로 확인: 같은 시각 예약 30건이 배치마다 한 번씩만 실행됨, 강제 종료한 인스턴스의 Task를 다른 인스턴스가 이어받음, 동시 기동 시 하나만 마이그레이션. 상세는 `docs/architecture.md` 12장. 그 뒤 바뀐 코드로 다시 돌린 기록은 없다.
 
 ## 8. 가정과 한계
@@ -292,7 +265,7 @@ REST `/api/v1`, 24개. 목록과 헤더 규칙은 [01 문서 6장](01-소스코�
 | F-10 | 03 문서 6.1 | ADR-009 | `tests/test_runs.py` |
 | F-11 | 02 문서 5장 | ADR-015 | `tests/test_deletion.py`, `tests/test_runs.py` |
 | F-12 | 02 문서 2.6 | | `tests/test_registration.py`, `tests/test_runs.py` |
-| N-1, N-2 | 4.2절, 4.3절 | ADR-001, ADR-002 | 로컬 다중 인스턴스 확인(7장) |
+| N-1, N-2 | 4.2절 | ADR-001, ADR-002 | 로컬 다중 인스턴스 확인(7장) |
 | N-3 | 04 문서 6장 | ADR-010 | `tests/test_config.py` |
 | N-4 | 01 문서 5.2, 5.3 | ADR-003, ADR-004 | `tests/test_runs.py`, `tests/test_scheduler.py` |
 | N-5 | 02 문서 3.5 | ADR-012 | |
